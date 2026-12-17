@@ -47,6 +47,20 @@ extension CompanionNotice {
         if message.hasPrefix("自定义模型："), let summary = message.split(separator: "。").first {
             return CompanionNotice(short: String(summary), full: message)
         }
+        if message.contains("the model returned no text") {
+            return CompanionNotice(
+                short: "模型未返回本轮内容，任务已停止",
+                full: "模型本轮没有返回可执行指令，因此没有执行本轮新操作。任务此前已完成的步骤不会撤销，请先查看任务记录，再检查模型服务或中转接口后重试。"
+            )
+        }
+        if message.contains("model timed out before producing usable text") {
+            let text = "自定义模型在 8 秒内没有返回可用指令，已停止，未执行本轮新操作。实时控制建议更换响应更快的模型或中转线路。"
+            return CompanionNotice(short: "模型响应过慢，已停止", full: text)
+        }
+        if message.contains("model stream timed out") || message.contains("Partial actions may have run") {
+            let text = "模型响应中断或停滞，Freefall 已停止后续操作。部分步骤可能已经执行，结果尚未核实；请先检查当前屏幕，再决定是否重试。"
+            return CompanionNotice(short: "已执行部分步骤，结果待核实", full: text)
+        }
         // A turn is a model round, not a mouse click. Match only the server's
         // exact template, including the singular form, also for saved history.
         if message.hasPrefix("Stopped after "),
@@ -105,6 +119,9 @@ extension CompanionNotice {
     }
 
     public static func historyNote(_ text: String) -> String {
+        if text == userTakeoverInterruptionNote {
+            return "你已接管电脑，任务已停止；操作结果尚未核实。"
+        }
         if text.hasPrefix("instant: cn.netease."), let token = text.dropFirst("instant: ".count).split(separator: " ").first,
            let action = NetEaseAction(rawValue: String(token)) {
             return action.summary(verified: text == "instant: \(action.rawValue) (ok)")

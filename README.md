@@ -75,7 +75,14 @@ macOS 可能会请求以下权限：
 
 Freefall 支持 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek，以及 Ollama、LM Studio、vLLM 等本地或自托管服务；也可以通过已登录的 Codex CLI 使用 ChatGPT 方案。服务是否可用、费用和数据处理方式由你选择的服务商决定。
 
-**使用 API 中转服务（中文社区版扩展）**：从本仓库构建 macOS 应用和脑端后，在 **设置 → 模型 → 添加自定义模型** 中选择 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages。填写配置名称、基础地址和密钥，点 **获取模型** 搜索并选择模型，也可以手动输入模型 ID。测试连接后点 **保存并使用**。已保存的配置会按名称列在 **服务商和模型** 菜单中。此设置仅用于任务规划，不会配置语音服务。详见[中转配置和排错](docs/zh-CN/quick-start.md#自定义模型与-api-中转)。
+**自定义模型与 API 中转（中文社区版扩展）**：适用于使用 API 中转或自托管模型的用户。使用本仓库构建 macOS 应用和脑端后，前往 **设置 → 模型 → 添加自定义模型**，为每个服务建立独立配置：
+
+- 支持 **OpenAI Chat Completions**、**OpenAI Responses** 和 **Anthropic Messages** 三种常用请求格式；按服务实际提供的接口格式选择，不要只按模型品牌判断。
+- 填写配置名称、基础地址和 API Key。可点 **获取模型** 搜索并选择模型；如果服务没有提供模型列表接口，也可以手动填写模型 ID。
+- 配置可保存并在 **服务商和模型** 菜单中切换。密钥保存在 macOS 登录钥匙串中；连接测试会发送合成图片和测试指令，不会截取当前屏幕或执行模型返回的操作。
+- 此配置只用于任务规划，不会配置语音服务；远程中转地址须使用 HTTPS。上游官方安装包不包含这项社区扩展。
+
+完整配置步骤、地址示例和排错说明见[中转配置和排错](docs/zh-CN/quick-start.md#自定义模型与-api-中转)。
 
 中文语音识别可通过 `zh` 语言代码提示。若短语音识别语言不稳定，可以在 `~/.config/freefall/config.toml` 的顶层设置：
 

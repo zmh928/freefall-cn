@@ -104,6 +104,9 @@ struct StepGlyph: View {
             case .failed:
                 Circle().fill(P.cutaway.opacity(0.14))
                 Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(P.cutaway)
+            case .interrupted:
+                Circle().fill(P.hold.opacity(0.16))
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 7, weight: .bold)).foregroundStyle(P.hold)
             }
         }
         .frame(width: 16, height: 16)

@@ -6,6 +6,10 @@ import Foundation
 public struct CompanionNotice: Equatable, Sendable {
     /// The overlay label's limit, in characters.
     public static let limit = 40
+    /// Stable history marker for a task safely stopped after the user took
+    /// control of the mouse or keyboard. Kept in English on disk for older
+    /// clients and translated only when displayed.
+    public static let userTakeoverInterruptionNote = "Interrupted by user input; result not verified"
 
     /// At most `limit` characters, plain words, never cut mid-word.
     public let short: String

@@ -56,6 +56,27 @@ private func step(_ id: String, _ line: String) -> Step {
     #expect(tasks.count == 1 && tasks[0].id == "2" && tasks[0].run == nil && tasks[0].steps.count == 1)
 }
 
+@Test func aUserTakeoverStopIsDistinctFromFailureAndKeepsLegacyRecords() {
+    let now = Date(timeIntervalSince1970: 2000)
+    var tasks: [TaskRecord] = []
+    TaskBook.update(
+        TaskUpdated(taskID: "7", state: "active", title: "Finish the form"),
+        session: "s_takeover", mode: "drive", in: &tasks, now: now
+    )
+    TaskBook.update(
+        TaskUpdated(taskID: "7", state: "stopped", title: "Finish the form",
+                    notes: [CompanionNotice.userTakeoverInterruptionNote]),
+        session: "s_takeover", mode: "drive", in: &tasks, now: now.addingTimeInterval(2)
+    )
+    #expect(tasks[0].state == "stopped")
+    #expect(!tasks[0].landed)
+    #expect(tasks[0].userInterrupted)
+    #expect(tasks[0].taskGlyphStatus == .interrupted)
+
+    let older = TaskRecord(id: "legacy", title: "Old stopped task", state: "stopped", started: now, mode: "drive")
+    #expect(!older.userInterrupted && older.taskGlyphStatus == .failed)
+}
+
 @Test func taskHistoryRetainsOnlyNewestFinishedRunsWithoutDroppingPendingRuns() {
     let start = Date(timeIntervalSince1970: 1000)
     var tasks = (1...200).map { number in

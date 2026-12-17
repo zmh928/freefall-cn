@@ -38,6 +38,7 @@ __all__ = [
     "Provider",
     "StreamTiming",
     "ProviderError",
+    "EmptyResponseError",
     "Delta",
 ]
 
@@ -71,6 +72,17 @@ class ProviderError(RuntimeError):
         # seconds, when there was one (blip_delay and next_step read them).
         self.status = status
         self.retry_after = retry_after
+
+
+class EmptyResponseError(ProviderError):
+    """A provider stream ended normally without any assistant text.
+
+    Kept distinct from transport/protocol failures so the brain can apply one
+    narrowly-scoped retry without broadening retries for arbitrary errors.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("the planner returned no text")
 
 
 # A model blip: the server was busy or failed, or the connection did. Planning

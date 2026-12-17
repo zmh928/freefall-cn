@@ -26,8 +26,14 @@ from .custom_errors import RelayError, relay_error
 from .openai_compatible import OpenAICompatibleProvider
 from .openai_responses import OpenAIResponses
 
+CUSTOM_MAX_OUTPUT_TOKENS = 384
+
 
 class CustomResponses(OpenAIResponses):
+    def __init__(self, model, *, api_key=None, base_url=""):
+        super().__init__(model, api_key=api_key, base_url=base_url)
+        self.reasoning_effort = "low"
+
     def _http_error(self, status, host, body, retry_after=None):
         try:
             data = json.loads(body[:65536])
@@ -51,6 +57,52 @@ class CustomResponses(OpenAIResponses):
             return relay_error(event)
         return None
 
+    async def stream(self, messages, *, images=(), tools=(), max_tokens=800):
+        # Some gateways implement the Responses wire shape but reject the
+        # optional reasoning hint. Retry only this explicit, pre-output 400;
+        # never restart a stream after it has yielded content.
+        saw_text = False
+        try:
+            async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+                saw_text = saw_text or bool(text and str(text).strip())
+                yield text
+            return
+        except RelayError as exc:
+            # Never restart a turn once any content has reached the planner:
+            # even an error-looking final event cannot prove that no command
+            # was already streamed and dispatched.
+            if saw_text or not exc.unsupported_reasoning or exc.relay_status != 400:
+                raise
+        self.reasoning_effort = None
+        async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+            yield text
+
+
+class CustomChat(OpenAICompatibleProvider):
+    async def stream(self, messages, *, images=(), tools=(), max_tokens=800):
+        # Backwards-compatible fallback for OpenAI-shaped relays that do not
+        # support the standard reasoning_effort field. An HTTP 400 happens
+        # before any command text can be delivered, so the second request
+        # cannot duplicate an action.
+        saw_text = False
+        try:
+            async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+                saw_text = saw_text or bool(text and str(text).strip())
+                yield text
+            return
+        except ProviderError as exc:
+            detail = str(exc).lower()
+            unsupported = any(
+                word in detail for word in ("unsupported", "not supported", "unknown", "unrecognized", "invalid")
+            )
+            # The retry is safe only when the relay rejected the optional field
+            # before streaming any content. Never duplicate a partial plan.
+            if saw_text or exc.status != 400 or "reasoning" not in detail or not unsupported:
+                raise
+        self.reasoning_effort = ""
+        async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+            yield text
+
 
 def create(model: str, config: Config) -> Provider:
     # The app supplies exactly one profile. Never fall back to an official key,
@@ -67,7 +119,7 @@ def create(model: str, config: Config) -> Provider:
         raise ValueError("自定义接口需要安全的基础地址。")
     provider: Provider
     if protocol == "chat":
-        provider = OpenAICompatibleProvider(model, key, base, vendor="custom")
+        provider = CustomChat(model, key, base, vendor="custom", reasoning_effort="low")
     elif protocol == "responses":
         provider = CustomResponses(model, api_key=key, base_url=base)
     elif protocol == "messages":
@@ -75,6 +127,9 @@ def create(model: str, config: Config) -> Provider:
     else:
         raise ValueError("请选择自定义模型的接口格式。")
     provider.name = f"custom:{model}"
+    # Bound generation size for interactive control without imposing a short
+    # deadline on a potentially slow relay or model.
+    provider.max_output_tokens = CUSTOM_MAX_OUTPUT_TOKENS
     return provider
 
 

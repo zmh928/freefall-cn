@@ -216,6 +216,10 @@ def failure_message(result) -> str:
         text = f"Stopped after {result.turns} {unit} without finishing"
     elif result.status == "timeout":
         text = "Task exceeded its time limit"
+    elif result.status == "unverified" and "model" in reason.lower() and "timed out" in reason.lower():
+        text = (
+            "Partial actions may have run, but the model response timed out. Check the current screen before retrying."
+        )
     elif result.status == "stuck":
         # The repeat guard's reason quotes the repeated lines, which can hold
         # text the model typed: never echoed to the overlay, History or log.
@@ -837,6 +841,15 @@ class Session:
                 if d["confirm_id"] != getattr(self, "cmd_id", None):
                     self.resolve(d["confirm_id"], d["approved"] is True)
             case "computer.input.nack":
+                # Returning mouse/keyboard control to the user is an
+                # intentional stop, not a failed operation. Preserve that
+                # distinction on the task itself; the screen result may no
+                # longer be current once the user has taken over.
+                if d.get("scope") == "user-input" and self.current is not None:
+                    self.tasks.note_for(
+                        self.current,
+                        "Interrupted by user input; result not verified",
+                    )
                 await self.stop()
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too

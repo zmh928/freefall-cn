@@ -55,14 +55,14 @@ app/scripts/test.sh --filter 'DirectAppOpen|NetEasePlayback|HistoryView|ChineseT
 
 ## 本地 Git 远程
 
-当前本地克隆将上游仓库配置为 `upstream`。中文社区仓库尚未创建，因此暂时没有 `origin` 推送地址。创建中文社区远程仓库后，再配置：
+本中文社区仓库位于 [`jackgovo/freefall-cn`](https://github.com/jackgovo/freefall-cn)。维护者本地克隆使用 `origin` 指向中文社区仓库、`upstream` 指向上游官方仓库，并将 `main` 的推送目标设为 `origin`：
 
-```bash
-git remote add origin https://github.com/<维护者账号>/freefall-cn.git
-git config branch.main.pushRemote origin
+```text
+origin   https://github.com/jackgovo/freefall-cn.git
+upstream https://github.com/walidboulanouar/freefall.git
 ```
 
-将 `<维护者账号>` 替换为实际账号或组织名。若后续是从 GitHub 中文 Fork 克隆，`origin` 通常已经指向中文 Fork；此时只需补充上游：
+新克隆中文社区仓库时，`origin` 通常已经指向中文社区仓库；如需添加上游，再运行：
 
 ```bash
 git remote add upstream https://github.com/walidboulanouar/freefall.git

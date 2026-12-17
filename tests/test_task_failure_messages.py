@@ -61,13 +61,29 @@ def test_model_error_reaches_the_user_history_and_log(monkeypatch, capsys):
             RunResult("unverified", summary="opened Mail", error="model said done but step_done p=0.20 < 0.5"),
             "Task ended without verification: model said done but step_done p=0.20 < 0.5",
         ),
+        (
+            RunResult(
+                "unverified",
+                summary="Partial actions may have run; the model response timed out, so check the screen before retrying.",
+                error="model stream timed out after 3 seconds without new text",
+            ),
+            "Partial actions may have run, but the model response timed out. Check the current screen before retrying.",
+        ),
+        (
+            RunResult(
+                "unverified",
+                summary="Partial actions may have run; the model response timed out, so check the screen before retrying.",
+                error="model timed out before producing a valid command (15 seconds)",
+            ),
+            "Partial actions may have run, but the model response timed out. Check the current screen before retrying.",
+        ),
     ],
 )
 def test_each_status_has_its_own_message(result, message):
     errors, notes, _ = finish(result)
     assert errors == [{"code": result.status, "message": message}]
     # An unverified run keeps the model's claim in History, marked as unverified.
-    assert notes == (["Not verified: opened Mail"] if result.status == "unverified" else [message])
+    assert notes == ([f"Not verified: {result.summary}"] if result.status == "unverified" else [message])
 
 
 def test_unexpected_exception_is_named_not_hidden(capsys):

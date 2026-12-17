@@ -47,11 +47,12 @@ _HINTS = {
 
 
 class RelayError(ProviderError):
-    def __init__(self, category, *, code=None, status=None, retryable=False):
+    def __init__(self, category, *, code=None, status=None, retryable=False, unsupported_reasoning=False):
         self.category = category
         # Relay retries are scoped to the opted-in task, not generic HTTP retries.
         self.relay_status = status
         self.retryable = retryable
+        self.unsupported_reasoning = unsupported_reasoning
         message = _MESSAGES[category]
         if code:
             message = message.replace("。", f"（{code}）。", 1)
@@ -65,6 +66,8 @@ def relay_error(event: dict, status: int | None = None) -> RelayError:
     fields = [event, response, event.get("error"), response.get("error"), response.get("incomplete_details")]
     codes = set()
     messages = []
+    unsupported_code = False
+    reasoning_parameter = False
     for field in fields:
         if isinstance(field, str):
             messages.append(field[:1024])
@@ -75,6 +78,12 @@ def relay_error(event: dict, status: int | None = None) -> RelayError:
             value = field.get(key)
             if isinstance(value, (str, int)):
                 codes.add(str(value)[:80].lower())
+                if str(value).lower() == "unsupported_parameter":
+                    unsupported_code = True
+        for key in ("param", "parameter"):
+            value = field.get(key)
+            if isinstance(value, str) and "reasoning" in value.lower():
+                reasoning_parameter = True
         if isinstance(field.get("message"), str):
             messages.append(field["message"][:1024])
     if status is not None:
@@ -82,6 +91,18 @@ def relay_error(event: dict, status: int | None = None) -> RelayError:
     if event.get("type") == "response.refusal.done":
         return RelayError("refusal", status=status)
     description = " ".join(messages)
+    lowered = description.lower()
+    unsupported_reasoning = bool(
+        (unsupported_code and reasoning_parameter)
+        or re.search(
+            r"(?:reasoning|reasoning_effort|effort).{0,100}(?:unsupported|not supported|unknown|unrecognized|invalid)",
+            lowered,
+        )
+        or re.search(
+            r"(?:unsupported|not supported|unknown|unrecognized|invalid).{0,100}(?:reasoning|reasoning_effort|effort)",
+            lowered,
+        )
+    )
     hint = next((k for k, pattern in _HINTS.items() if re.search(pattern, description, re.I)), None)
     for category, labels in _CODES.items():
         code = next((label for label in labels.split() if label in codes), None)
@@ -94,5 +115,11 @@ def relay_error(event: dict, status: int | None = None) -> RelayError:
             "incomplete",
             "cancelled",
         )
-        return RelayError(category, code=code, status=status, retryable=transient and not terminal)
-    return RelayError(hint or "unknown", status=status)
+        return RelayError(
+            category,
+            code=code,
+            status=status,
+            retryable=transient and not terminal,
+            unsupported_reasoning=unsupported_reasoning,
+        )
+    return RelayError(hint or "unknown", status=status, unsupported_reasoning=unsupported_reasoning)

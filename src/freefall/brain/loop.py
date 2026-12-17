@@ -43,7 +43,14 @@ from ..commands import (
 from ..decide import base as dq
 from ..decide.base import Decider
 from ..open_links import SCHEME
-from ..providers.base import Message, Provider, ProviderError, blip_delay, next_step, unreadable_reply
+from ..providers.base import (
+    EmptyResponseError,
+    Message,
+    Provider,
+    blip_delay,
+    next_step,
+    unreadable_reply,
+)
 from ..redact import error_text
 from ..safety.gate import (
     AX_FOCUS_FAILED,
@@ -1824,7 +1831,11 @@ class Brain:
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
-        stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
+        max_tokens = self.cfg.max_tokens
+        provider_max_tokens = getattr(self.provider, "max_output_tokens", None)
+        if isinstance(provider_max_tokens, int) and provider_max_tokens > 0:
+            max_tokens = min(max_tokens, provider_max_tokens)
+        stream = self.provider.stream(messages, images=images, max_tokens=max_tokens)
         line_start: float | None = None
         stopped = False
         text_parts: list[str] = []
@@ -1933,7 +1944,7 @@ class Brain:
                 elif not guard.text.strip() and not self._stopping():
                     # A stream of role or usage events can end normally. Sending
                     # the screen again with command feedback would waste a turn.
-                    raise ProviderError("the planner returned no text")
+                    raise EmptyResponseError()
                 elif getattr(getattr(self.provider, "timing", None), "truncated", False) and parser.buffer.strip():
                     # The reply stopped at the token limit in the middle of a
                     # line: `click 640 300` cut to `click 640 3` is a valid
@@ -2337,8 +2348,10 @@ class Brain:
         await self.ground_target(utterance, self.ring.newest() or first)
         result = RunResult("max_turns")
         turn = 0
+        task_may_have_mutated = False
         reread = False  # this turn was already planned again after an unreadable reply (#1060)
         blip_retried = False  # this turn was already planned again after a model blip
+        empty_retried = False  # this turn was already safely retried after an empty response
         while turn < self.cfg.max_turns:
             if self.killswitch.stopped:
                 result.status = "stopped"
@@ -2410,7 +2423,16 @@ class Brain:
                 n, stopped = await turn_task
             except Exception as exc:
                 unreadable = self._model_failed and unreadable_reply(exc)
-                if unreadable and not reread and self._turn_commands == 0 and not self.killswitch.stopped:
+                empty_response = self._model_failed and isinstance(exc, EmptyResponseError)
+                if (
+                    unreadable
+                    and not reread
+                    and not blip_retried
+                    and not empty_retried
+                    and self._turn_commands == 0
+                    and not self.killswitch.stopped
+                    and not self.interrupted.is_set()
+                ):
                     # Public #1060: the model server could not read the
                     # reply (Ollama's Qwen tool-call parser) and nothing of
                     # this turn ran, so planning it once more is safe. Once
@@ -2424,8 +2446,49 @@ class Brain:
                     )
                     turn -= 1  # the same turn again
                     continue
+                if (
+                    empty_response
+                    and not empty_retried
+                    and not reread
+                    and not blip_retried
+                    and self._turn_commands == 0
+                    and not self.killswitch.stopped
+                    and not self.interrupted.is_set()
+                ):
+                    # An empty stream contains no command lines to replay.
+                    # Retry this turn only once, before any line was handed to
+                    # the dispatcher. Share the turn's recovery budget with
+                    # other model failures so mixed errors cannot multiply calls.
+                    empty_retried = True
+                    wait = 1.0
+                    self.print(f"model returned no text; retrying this turn once in {wait:g} s")
+                    self._log("turn_retry", turn=turn, error=error_text(exc, limit=500), wait_s=wait)
+                    self.feedback.append(
+                        "Your last model response contained no text. Re-check the current screen and reply "
+                        "with plain command lines, or a short explanation if no action is needed."
+                    )
+                    await self._blip_sleep(wait)
+                    if self.killswitch.stopped:
+                        result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
+                        break
+                    self.feedback = feedback_before + [f for f in self.feedback if f not in feedback_before]
+                    self.extra_images = images_before + self.extra_images
+                    if self.interrupted.is_set():
+                        # Run the regular interruption path before another plan.
+                        turn -= 1
+                        continue
+                    turn -= 1  # this recovery is still the same planner turn
+                    continue
                 wait = blip_delay(exc) if self._model_failed else None
-                if wait is not None and not blip_retried and self._turn_commands == 0 and not self.killswitch.stopped:
+                if (
+                    wait is not None
+                    and not blip_retried
+                    and not reread
+                    and not empty_retried
+                    and self._turn_commands == 0
+                    and not self.killswitch.stopped
+                    and not self.interrupted.is_set()
+                ):
                     # A model blip (busy, a 5xx, a timeout, a dropped stream)
                     # before any line of this turn went to the dispatcher:
                     # nothing ran, so planning the turn once more is safe.
@@ -2447,17 +2510,24 @@ class Brain:
                     continue
                 result.status, result.error = "error", error_text(exc)
                 if self._model_failed and (step := next_step(exc)):
-                    tried = " after one retry" if blip_retried else ""
+                    tried = " after one retry" if (blip_retried or reread or empty_retried) else ""
                     result.error = f"{step} (the model call failed{tried}: {error_text(exc, limit=200)})"
                 if unreadable and reread:
                     result.error = (
                         "the model server could not read the model's reply twice in a row, so the task "
                         f"stopped ({error_text(exc, limit=200)}). Try again, or pick another model."
                     )
+                if empty_response:
+                    tried = " after one retry" if (blip_retried or reread or empty_retried) else ""
+                    result.error = (
+                        f"the model returned no text{tried}; this response contained no command lines. "
+                        "Check the model service or proxy response, then try again."
+                    )
                 if self._model_failed:
                     result.failed_model = str(getattr(self.provider, "name", "") or "the model")[:80]
                 break
-            reread = blip_retried = False
+            task_may_have_mutated = task_may_have_mutated or self._turn_mutated
+            reread = blip_retried = empty_retried = False
             result.commands += n
             if self.killswitch.stopped:  # also when a line stopped it after the stream ended
                 result.status, result.summary = "stopped", self.killswitch.reason or "stopped"

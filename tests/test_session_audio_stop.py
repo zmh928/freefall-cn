@@ -60,6 +60,11 @@ def test_stop_cancels_the_planner_before_waiting_for_speech_cleanup(monkeypatch,
             assert not commands
             assert session.job.done() and session.transcription.done()
             assert session.describe(session.tasks.get(task["task_id"]))["state"] == "stopped"
+            notes = session.tasks.notes(task["task_id"])
+            if scope == "user-input":
+                assert notes == ["Interrupted by user input; result not verified"]
+            else:
+                assert "Interrupted by user input; result not verified" not in notes
             assert not session.pending and not session.turn_busy()
         finally:
             settled.set()

@@ -351,6 +351,7 @@ struct PopoverView: View {
         case .waiting: return "等待确认"
         case .todo: return "待执行"
         case .failed: return "失败"
+        case .interrupted: return "已接管，结果未核实"
         }
     }
 
@@ -362,14 +363,19 @@ struct PopoverView: View {
             }
             ForEach(state.recent) { t in
                 HStack(spacing: 8) {
-                    StepGlyph(status: t.landed ? .done : .failed)
+                    StepGlyph(status: t.taskGlyphStatus)
                     Text(t.title).font(T.body).foregroundStyle(P.ink).lineLimit(1).truncationMode(.middle)
+                    if t.userInterrupted {
+                        Text("已接管·未核实").font(T.caption).foregroundStyle(P.hold).fixedSize()
+                    }
                     Spacer()
                     Text(formatDuration(t.duration)).font(T.mono.monospacedDigit()).foregroundStyle(P.ink3)
                     Text(ago(t.started)).font(T.caption).foregroundStyle(P.ink3).frame(width: 34, alignment: .trailing)
                 }
                 .frame(height: 26)
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(t.title + (t.userInterrupted ? "，你已接管电脑，操作结果尚未核实" : ""))
+                .help(t.userInterrupted ? "你已接管电脑，任务已停止；操作结果尚未核实。" : t.title)
             }
         }
     }

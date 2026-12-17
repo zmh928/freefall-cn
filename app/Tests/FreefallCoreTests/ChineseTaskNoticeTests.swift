@@ -40,6 +40,32 @@ struct ChineseTaskNoticeTests {
         #expect(CompanionNotice.historyNote(other) == other)
     }
 
+    @Test func emptyModelResponsesAndUserTakeoverHaveClearNonSuccessNotices() {
+        let empty = "Model call failed (custom:relay/model): the model returned no text after one retry; this response contained no command lines. Check the model service or proxy response, then try again."
+        let emptyNotice = CompanionNotice.error(code: "error", message: empty)
+        #expect(emptyNotice.short.contains("模型未返回本轮内容"))
+        #expect(emptyNotice.full.contains("此前已完成的步骤不会撤销") && !emptyNotice.full.contains("Model call failed"))
+        #expect(CompanionNotice.historyNote(empty).contains("此前已完成的步骤不会撤销"))
+
+        let interruption = CompanionNotice.historyNote(CompanionNotice.userTakeoverInterruptionNote)
+        #expect(interruption.contains("你已接管电脑") && interruption.contains("尚未核实"))
+        #expect(CompanionNotice.historyNote("Task stopped: command failed or denied") != interruption)
+    }
+
+    @Test func slowCustomModelFailsFastAndPartialActionsStayUnverified() {
+        let slow = "Model call failed (custom:relay/model): model timed out before producing usable text (8 seconds). Choose a faster model or relay route for real-time control."
+        let slowNotice = CompanionNotice.error(code: "error", message: slow)
+        #expect(slowNotice.short == "模型响应过慢，已停止")
+        #expect(slowNotice.full.contains("更换响应更快的模型"))
+
+        let partial = "Task ended without verification: model stream timed out after 3 seconds without new text"
+        let partialNotice = CompanionNotice.error(code: "unverified", message: partial)
+        #expect(partialNotice.short == "已执行部分步骤，结果待核实")
+        #expect(partialNotice.full.contains("请先检查当前屏幕"))
+        #expect(CompanionNotice.historyNote("Not verified: Partial actions may have run; the model response timed out")
+            .contains("结果尚未核实"))
+    }
+
     @Test func failedActionsAndMusicVerification() {
         for why in ["command failed or denied", "action not approved", "target changed, action not approved"] {
             let issue = CompanionNotice.error(code: "stopped", message: "Task stopped: " + why)

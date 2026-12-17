@@ -14,7 +14,7 @@ import pytest
 
 from freefall.decide.fake import FakeDecider
 from freefall.providers import _http
-from freefall.providers.base import ProviderError, blip_delay, next_step, parse_retry_after
+from freefall.providers.base import EmptyResponseError, ProviderError, blip_delay, next_step, parse_retry_after
 from test_brain import _clicks, _live
 from test_unreadable_reply_retry import Planner, turn_of
 
@@ -87,13 +87,52 @@ def test_two_blips_in_a_row_stop_with_a_next_step():
         ProviderError("HTTP 401 from api.example.com: invalid key", status=401),
         ProviderError("HTTP 400 from api.example.com: bad request", status=400),
         ProviderError("HTTP 404 from api.example.com: model not found", status=404),
-        ProviderError("the planner returned no text"),
     ],
 )
 def test_other_failures_are_not_retried(exc):
     result, provider, _, waits = run(exc, 'done "never"\n')
     assert len(provider.calls) == 1 and waits == []
     assert result.status == "error"
+
+
+def test_an_empty_response_is_retried_once_before_any_command_runs():
+    result, provider, backend, waits = run(EmptyResponseError(), 'done "ready"\n', max_turns=1)
+    assert len(provider.calls) == 2
+    assert turn_of(provider.calls[0]) == turn_of(provider.calls[1]) == "Turn 1 of 1"
+    assert "contained no text" in provider.calls[1]["messages"][1].content
+    assert _clicks(backend) == 0
+    assert result.status == "done" and result.commands == 1
+    assert waits == [1.0]
+
+
+def test_two_empty_responses_stop_without_sending_any_commands():
+    result, provider, backend, waits = run(EmptyResponseError(), EmptyResponseError(), 'done "never"\n')
+    assert len(provider.calls) == 2, "one safe retry, never a third call"
+    assert _clicks(backend) == 0
+    assert result.status == "error" and result.commands == 0
+    assert "the model returned no text after one retry" in result.error
+    assert "this response contained no command lines" in result.error
+    assert waits == [1.0]
+
+
+def test_empty_response_does_not_get_a_second_retry_after_another_recovery():
+    result, provider, backend, waits = run(
+        EmptyResponseError(),
+        ProviderError("HTTP 503 from x", status=503),
+        'done "never"\n',
+        max_turns=1,
+    )
+    assert len(provider.calls) == 2, "the whole turn has one shared recovery budget"
+    assert _clicks(backend) == 0 and waits == [1.0]
+    assert result.status == "error"
+
+
+def test_a_stop_during_the_empty_response_wait_does_not_retry():
+    result, provider, backend, waits = run(EmptyResponseError(), 'done "never"\n', stop_during_wait=True)
+    assert waits == [1.0]
+    assert len(provider.calls) == 1
+    assert _clicks(backend) == 0
+    assert result.status == "stopped"
 
 
 def test_a_refused_key_says_where_to_fix_it():

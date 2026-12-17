@@ -37,6 +37,9 @@ class OpenAIResponses:
         self.name = f"openai:{model}"
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
+        # Optional for custom OpenAI-compatible gateways. Built-in OpenAI
+        # profiles keep their existing payload unless explicitly configured.
+        self.reasoning_effort: str | None = None
 
     def _http_error(self, status, host, body, retry_after=None):
         reason = _safe_error_text(body, limit=200)
@@ -59,6 +62,8 @@ class OpenAIResponses:
             "store": False,
             "max_output_tokens": max_tokens,
         }
+        if self.reasoning_effort:
+            body["reasoning"] = {"effort": self.reasoning_effort}
         if tools:
             body["tools"] = [{"type": "function", **asdict(t)} for t in tools]
         key = self.api_key or os.environ.get("OPENAI_API_KEY")

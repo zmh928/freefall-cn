@@ -7,7 +7,7 @@ import Security
 
 /// One executed line and its six clocks (ms), for the popover and History.
 struct Step: Identifiable, Codable, Equatable {
-    enum Status: String, Codable { case done, active, waiting, todo, failed }
+    enum Status: String, Codable { case done, active, waiting, todo, failed, interrupted }
     var id: String  // cmd_id
     var line: String
     var text: String  // plain words: "Typed \"Jev\""
@@ -34,6 +34,12 @@ struct TaskRecord: Identifiable, Codable, Equatable {
     var notes: [String] = []
     var steps: [Step] = []
     var duration: Double { (ended ?? Date()).timeIntervalSince(started) }
+    var userInterrupted: Bool { notes.contains(CompanionNotice.userTakeoverInterruptionNote) }
+    var taskGlyphStatus: Step.Status {
+        if state == "active" { return .active }
+        if landed { return .done }
+        return userInterrupted ? .interrupted : .failed
+    }
     // Old clients recorded a model's `done` (a no-op) as the only step
     // even when its summary explicitly reported that music never started.
     var unplayedClaim: Bool {

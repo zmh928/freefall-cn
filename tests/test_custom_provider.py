@@ -78,8 +78,12 @@ def check_request(request, protocol):
         assert request.headers["authorization"] == f"Bearer {KEY}" and "x-api-key" not in request.headers
         if protocol == "responses":
             assert body["store"] is False and body["input"][-1]["content"][-1]["type"] == "input_image"
+            assert body["reasoning"] == {"effort": "low"}
         else:
             assert body["messages"][-1]["content"][0]["type"] == "image_url"
+            assert body["reasoning_effort"] == "low"
+    if protocol == "messages":
+        assert "thinking" not in body
 
 
 @pytest.mark.parametrize("protocol", PATHS)
@@ -92,6 +96,65 @@ def test_probe_sends_one_synthetic_image_through_the_selected_adapter(monkeypatc
     (request,) = seen
     check_request(request, protocol)
     assert frame.b64() in request.content.decode() and KEY not in request.content.decode()
+
+
+@pytest.mark.parametrize("protocol", PATHS)
+def test_custom_profiles_cap_output_without_short_deadlines(monkeypatch, protocol):
+    monkeypatch.setenv("FREEFALL_CUSTOM_FORMAT", protocol)
+    provider = get_provider(f"custom:{MODEL}")
+    assert provider.max_output_tokens == 384
+    assert not hasattr(provider, "first_text_timeout_s")
+    assert not hasattr(provider, "first_command_timeout_s")
+    assert not hasattr(provider, "stream_idle_timeout_s")
+    assert not hasattr(provider, "max_response_timeout_s")
+
+
+def test_responses_retries_without_optional_reasoning_only_when_gateway_rejects_it(monkeypatch, gateway):
+    monkeypatch.setenv("FREEFALL_CUSTOM_FORMAT", "responses")
+    seen = gateway(
+        lambda request: (
+            httpx.Response(
+                400,
+                json={
+                    "error": {"code": "unsupported_parameter", "param": "reasoning", "message": "Unsupported parameter"}
+                },
+            )
+            if json.loads(request.content).get("reasoning")
+            else stream("responses", 'done "ok"')
+        )
+    )
+    provider = get_provider(f"custom:{MODEL}")
+
+    async def run():
+        return [part async for part in provider.stream([Message("user", "hello")], max_tokens=256)]
+
+    assert asyncio.run(run())
+    assert len(seen) == 2
+    assert json.loads(seen[0].content)["reasoning"] == {"effort": "low"}
+    assert "reasoning" not in json.loads(seen[1].content)
+
+
+def test_chat_falls_back_when_gateway_rejects_optional_reasoning_field(monkeypatch, gateway):
+    monkeypatch.setenv("FREEFALL_CUSTOM_FORMAT", "chat")
+    seen = gateway(
+        lambda request: (
+            httpx.Response(
+                400,
+                json={"error": {"code": "unsupported_parameter", "message": "reasoning_effort is not supported"}},
+            )
+            if json.loads(request.content).get("reasoning_effort")
+            else stream("chat", 'done "ok"')
+        )
+    )
+    provider = get_provider(f"custom:{MODEL}")
+
+    async def run():
+        return [part async for part in provider.stream([Message("user", "hello")], max_tokens=256)]
+
+    assert asyncio.run(run())
+    assert len(seen) == 2
+    assert json.loads(seen[0].content)["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in json.loads(seen[1].content)
 
 
 @pytest.mark.parametrize("protocol", PATHS)
@@ -737,3 +800,37 @@ def test_failures_never_echo_secrets(gateway, status):
 def test_success_requires_a_valid_visual_command(gateway, reply, code):
     gateway(lambda request: stream("responses", reply))
     assert asyncio.run(custom.probe(MODEL)) == code
+
+
+@pytest.mark.parametrize("wire", ["chat", "responses"])
+def test_reasoning_compatibility_never_retries_after_streaming_content(monkeypatch, wire):
+    """A late relay error must not cause the current planner turn to restart."""
+    from freefall.providers.custom import CustomChat, CustomResponses, RelayError
+    from freefall.providers.openai_compatible import OpenAICompatibleProvider
+
+    calls = 0
+
+    async def partial_then_reject(self, messages, **kwargs):
+        nonlocal calls
+        calls += 1
+        yield "click 100 200\n"
+        if wire == "responses":
+            raise RelayError("request", status=400, unsupported_reasoning=True)
+        raise ProviderError("reasoning_effort is unsupported", status=400)
+
+    if wire == "responses":
+        monkeypatch.setattr(custom.OpenAIResponses, "stream", partial_then_reject)
+        provider = CustomResponses(MODEL, api_key=KEY, base_url=BASE)
+    else:
+        monkeypatch.setattr(OpenAICompatibleProvider, "stream", partial_then_reject)
+        provider = CustomChat(MODEL, KEY, BASE, vendor="custom", reasoning_effort="low")
+
+    async def run():
+        output = []
+        with pytest.raises(ProviderError):
+            async for part in provider.stream([Message("user", "hello")]):
+                output.append(part)
+        return output
+
+    assert asyncio.run(run()) == ["click 100 200\n"]
+    assert calls == 1, "content already reached the planner; do not restart the request"
