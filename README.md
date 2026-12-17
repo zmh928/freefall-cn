@@ -10,7 +10,7 @@
 
 > **非官方中文社区版。** 本仓库由社区整理，方便中文用户了解和使用 Freefall，不代表上游作者发布或背书。已将首页说明、快速上手指南及 macOS 应用中的固定界面文案翻译为中文；命令行工具、部分诊断细节、macOS 自带系统界面以及模型生成的回答仍可能显示英文。上游英文 README 的原文副本见 [README.en.md](README.en.md)，来源与同步方法见 [UPSTREAM.md](UPSTREAM.md)。
 >
-> 当前整理基于上游 `main` 分支提交 `4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee`（2026-12-16），程序版本为 `0.2.0`。本仓库目前尚未发布独立的中文安装包；下载链接指向上游发布页。
+> 当前整理基于上游 `main` 分支提交 `8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`（2026-12-17），程序版本为 `0.3.0`。本仓库目前尚未发布独立的中文安装包；下载链接指向上游发布页。
 
 ## Freefall 是什么？
 
@@ -20,7 +20,7 @@ Freefall 是一个开源桌面助手。它可以读取屏幕画面和语音指�
 
 ## 下载与安装
 
-**macOS：**上游面向 macOS 14 及以上版本提供 DMG 和安装脚本。安装包、校验和及最新说明请查看[上游 Releases](https://github.com/walidboulanouar/freefall/releases)。首次打开如果被 macOS 拦截，请先阅读上游的安全提示；当前上游说明其应用尚未使用 Apple Developer ID 签名。
+**macOS：**上游面向搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac 提供 DMG 和安装脚本。安装包、校验和及最新说明请查看[上游 Releases](https://github.com/walidboulanouar/freefall/releases)。首次打开如果被 macOS 拦截，请先阅读上游的安全提示；当前上游说明其应用尚未使用 Apple Developer ID 签名。
 
 ```bash
 curl -fsSL https://walidboulanouar.github.io/freefall/install.sh | sh
@@ -35,13 +35,15 @@ make app
 open app/build/Freefall.app
 ```
 
+从 0.3.0 开始，`make app` 默认使用稳定的本机签名，以便同一台 Mac 重建后沿用已授予的权限。请保留源码目录和 `.venv`，本地构建的应用会从这里启动脑端服务。
+
 Windows（MSI）和 Linux（AppImage）目前属于预览版本，下载前请查看[上游发布说明](https://github.com/walidboulanouar/freefall/releases)。
 
 ## 第一次启动
 
-1. 在设置向导中选择模型，并按提示授予所需的 macOS 权限。
+1. 可先在设置向导中试用首次预演。它使用模拟画面，不读取真实屏幕、不需要模型密钥，也不会操作电脑。
 2. 选择服务商和模型；使用云端模型时，粘贴对应的 API Key。Mac App 会把密钥保存在当前用户的登录钥匙串中。
-3. 先选 **Dry-run（预演）**：Freefall 会展示计划和目标位置，但不会点击或输入。
+3. 确认数据共享范围并授予所需权限后，先选 **Dry-run（预演）**：Freefall 会展示计划和目标位置，但不会点击或输入。
 4. 确认计划符合预期后，再选择实际操作模式。敏感操作仍可能要求你确认。
 
 没有 API Key 时，可以选 **Demo** 体验预演。它使用脚本化示例，不需要模型密钥，也不需要联网。
@@ -53,6 +55,7 @@ macOS 可能会请求以下权限：
 | 屏幕录制 | 读取屏幕画面，以便模型判断当前界面 |
 | 辅助功能 | 定位界面元素、点击按钮、聚焦输入框和输入文字 |
 | 麦克风 | 使用按住说话功能 |
+| 语音识别 | 需要使用 Apple 本机语音识别作为备用方案时申请 |
 | 输入监控 | 只有系统不允许监听停止快捷键时才可能需要 |
 
 ## 四种操作模式
@@ -108,6 +111,6 @@ Freefall 还提供 MCP 服务，可供 Codex、Claude Code 和 Cursor 等客户�
 ## 版本、来源与许可
 
 - 上游项目：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
-- 本地中文说明基于上游提交：`4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee`
+- 本地中文说明基于上游提交：`8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`
 - 上游许可证：MIT；本仓库保留原始 [LICENSE](LICENSE)。
 - 中文 README 和指南为本仓库新增的整理内容；本仓库的来源、同步规则和翻译范围记录在 [UPSTREAM.md](UPSTREAM.md)。

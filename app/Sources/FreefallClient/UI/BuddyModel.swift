@@ -127,9 +127,9 @@ public final class BuddyModel: ObservableObject {
 
     // MARK: - Commands from the session
 
-    public func setLabel(_ label: String, detail _: String? = nil) {
+    public func setLabel(_ label: String, detail: String? = nil) {
         let s = BuddyState(label: label)
-        set(state: s, text: s.word)
+        set(state: s, text: s == .working ? String((detail ?? s.word).prefix(28)) : s.word)
     }
 
     public func set(state s: BuddyState, text: String? = nil) {

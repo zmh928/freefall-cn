@@ -40,9 +40,12 @@ public struct CompanionNotice: Equatable, Sendable {
     public static func error(code: String, message: String) -> CompanionNotice {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if let known = knownTaskIssue(msg) { return known }
+        if code == "audio_empty", msg == "No audio: hold the talk keys" {
+            let hint = "没有听清语音，请按住语音快捷键说话。"
+            return CompanionNotice(short: hint, full: hint)
+        }
         if code == "instant", let launch = launchIssue(msg) { return launch }
-        let hasChinese = msg.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-        if msg.count <= limit, !msg.isEmpty, hasChinese { return CompanionNotice(short: msg, full: msg) }
+        if msg.count <= limit, !msg.isEmpty { return CompanionNotice(short: msg, full: withNextStep(msg, code: code)) }
         let lower = msg.lowercased()
         let short: String
         switch code {
@@ -67,24 +70,41 @@ public struct CompanionNotice: Equatable, Sendable {
         case "capture_start":
             short = "屏幕捕获已停止"
         default:
-            if lower.contains("401") || lower.contains("403") || lower.contains("api key") || lower.contains("unauthorized") {
-                short = "模型服务拒绝了密钥"
-            } else if lower.contains("429") || lower.contains("quota") || lower.contains("rate limit") {
-                short = "模型服务繁忙或额度不足"
-            } else if lower.contains("timed out") || lower.contains("took longer") || lower.contains("timeout") {
-                short = "模型响应超时"
-            } else if lower.contains("connect") || lower.contains("network") || lower.contains("offline") {
-                short = "无法连接模型服务"
-            } else {
-                short = "操作未成功"
-            }
+            short = modelProblem(lower)?.short ?? "操作未成功"
         }
-        // These audio codes have a stable, short explanation in the client;
-        // the original English implementation detail adds no useful context.
-        if ["audio", "audio_busy", "audio_empty"].contains(code), msg.count <= limit {
-            return CompanionNotice(short: short, full: short)
+        return CompanionNotice(short: short, full: withNextStep(msg.isEmpty ? short : msg, code: code))
+    }
+
+    /// The next step for each model failure, in the words the brain uses
+    /// (providers/base.py `next_step`).
+    static let keyStep = "请在“设置 > 模型”中重新输入密钥。"
+    static let quotaStep = "请稍后再试或选择其他模型。"
+    static let slowStep = "请重试或选择更快的模型。"
+    static let networkStep = "请检查网络或代理后重试。"
+
+    static func modelProblem(_ lower: String) -> (short: String, step: String)? {
+        if lower.contains("401") || lower.contains("403") || lower.contains("api key") || lower.contains("unauthorized") {
+            return ("模型服务拒绝了密钥", keyStep)
+        } else if lower.contains("429") || lower.contains("quota") || lower.contains("rate limit") {
+            return ("模型服务繁忙或额度不足", quotaStep)
+        } else if lower.contains("timed out") || lower.contains("took longer") || lower.contains("timeout") {
+            return ("模型响应超时", slowStep)
+        } else if lower.contains("connect") || lower.contains("network") || lower.contains("offline") {
+            return ("无法连接模型服务", networkStep)
         }
-        return CompanionNotice(short: short, full: msg.isEmpty || hasChinese ? (msg.isEmpty ? short : msg) : "\(short)。详细信息：\(msg)")
+        return nil
+    }
+
+    /// The card says what to do next for a model failure, unless the brain
+    /// already did (it leads its message with the step).
+    static func withNextStep(_ full: String, code: String) -> String {
+        let named = ["timeout", "stuck", "max_turns", "unverified", "instant", "insert", "agent_acting", "acting_lock",
+                     "audio", "audio_busy", "audio_empty", "capture_start"]
+        guard !named.contains(code), let step = modelProblem(full.lowercased())?.step else { return full }
+        let known = [keyStep, quotaStep, slowStep, networkStep, "Re-enter the key", "Wait a minute",
+                     "Try again in a minute", "Check your connection", "Try again, or pick a faster model"]
+        if known.contains(where: { full.contains($0) }) { return full }
+        return full + (full.hasSuffix(".") ? " " : ". ") + step
     }
 
     // MARK: - The connection to the brain
@@ -110,6 +130,35 @@ public struct CompanionNotice: Equatable, Sendable {
             short: "无法连接脑端服务",
             full: "Freefall 尝试连接 \(tries) 次后仍无法连接脑端服务" + (why.isEmpty ? "" : "（\(why)）")
                 + "。请检查“设置 > 脑端服务”，或重新发送指令再试一次。")
+    }
+
+    // MARK: - Live
+
+    /// Live was refused because the voice stays on this Mac. Names what keeps
+    /// Live off: the speech `model` picked, the "Voice stays on this Mac"
+    /// switch (`whisperServer`), or, with neither set in the app, the
+    /// connected brain's own choice. Both settings are named when both are
+    /// on: changing only one would leave Live refused. What to do comes
+    /// first, because the bubble cuts long text. For a setting it never says
+    /// the voice stays here: a brain someone else started can ignore it.
+    public static func liveRefused(model: LocalSpeechModel?, whisperServer: Bool) -> CompanionNotice {
+        let why = "实时模式会把语音传给实时模型。"
+        if let model {
+            return CompanionNotice(
+                short: "\(model.name) 已选中，实时模式已关闭",
+                full: (whisperServer
+                    ? "如需使用实时模式，请在“设置 > 语音”的“语音识别方式”中选择“云端”，并关闭“语音仅保留在这台 Mac 上”。"
+                    : "如需使用实时模式，请在“设置 > 语音 > 语音识别方式”中选择“云端”，替换 \(model.name)。") + why)
+        }
+        if whisperServer {
+            return CompanionNotice(
+                short: "语音仅保留在这台 Mac 上，实时模式已关闭",
+                full: "如需使用实时模式，请在“设置 > 语音”中关闭“语音仅保留在这台 Mac 上”。" + why)
+        }
+        return CompanionNotice(
+            short: "脑端使用本地语音识别，实时模式已关闭",
+            full: "如需使用实时模式，请启动脑端时用 --stt 指定云端服务，或在 ~/.config/freefall/config.toml 中设置 stt。"
+                + "如果刚修改了“设置 > 语音”，请稍后重试。")
     }
 }
 

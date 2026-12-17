@@ -42,7 +42,7 @@ import Testing
         s.microphoneOpen = { held }
         model.set(state: .listening)  // the app, when the talk shortcut goes down
         label(s, "Listening")
-        #expect(model.state == .listening && model.labelText == "Listening")
+        #expect(model.state == .listening && model.labelText == "正在聆听")
         held = false
         label(s, "Thinking")
         label(s, "Listening")  // nothing was heard: back to rest
@@ -54,7 +54,7 @@ import Testing
         let model = try #require(s.overlay?.model)
         liveState(s, true)
         label(s, "Listening")
-        #expect(model.state == .listening && model.labelText == "Listening")
+        #expect(model.state == .listening && model.labelText == "正在聆听")
         liveState(s, false)
         #expect(model.state == .idle)
         label(s, "Thinking")

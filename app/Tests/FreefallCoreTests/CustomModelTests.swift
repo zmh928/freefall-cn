@@ -29,6 +29,14 @@ import Testing
         }
     }
 
+    @Test func gatewayIsNamedOnceWithoutHidingSpeechService() {
+        let profile = CustomModel(name: "中转", baseURL: "https://relay.example/v1", model: "org/model:1")
+        let names = Disclosure.recipients(provider: CustomModel.providerName, model: profile.model,
+                                         liveProvider: nil, openAIKey: false, custom: profile,
+                                         brainSpecs: ["custom:org/model:1", "groq:whisper"])
+        #expect(names == ["自定义接口 relay.example", "Groq"])
+    }
+
     @Test func onlyTheSelectedGatewayReceivesItsOwnKey() {
         let profile = CustomModel(name: "OpenAI", format: .messages, baseURL: "https://relay.example/v1", model: "a:b")
         let other = CustomModel()
@@ -37,7 +45,7 @@ import Testing
         #expect(env[CustomModel.keyVariable] == "one" && !env.values.contains("two"))
         #expect(env["FREEFALL_CUSTOM_BASE_URL"] == profile.baseURL && env["FREEFALL_CUSTOM_FORMAT"] == "messages")
         #expect(env["FREEFALL_APP_KEYS"] == CustomModel.keyVariable)
-        #expect(env["OPENAI_API_KEY"] == "voice" && env["ANTHROPIC_API_KEY"] == "original")
+        #expect(env["OPENAI_API_KEY"] == nil && env["ANTHROPIC_API_KEY"] == nil)
         #expect(env[profile.account] == nil && env[other.account] == nil)
         let clean = BrainLaunch.childEnvironment(base: env, keys: [:])
         #expect(clean[CustomModel.keyVariable] == nil && clean["FREEFALL_CUSTOM_BASE_URL"] == nil)

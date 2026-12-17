@@ -4,8 +4,8 @@
 
 - 上游仓库：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
 - 上游默认分支：`main`
-- 当前本地来源提交：`4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee`（2026-12-16）
-- 当前上游程序版本：`0.2.0`
+- 当前本地来源提交：`8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`（2026-12-17）
+- 当前上游程序版本：`0.3.0`
 - 上游许可证：MIT，见本仓库保留的 [`LICENSE`](LICENSE)
 - 上游英文 README 原文副本：[`README.en.md`](README.en.md)
 
@@ -70,15 +70,16 @@ git remote add upstream https://github.com/walidboulanouar/freefall.git
 
 ## 跟进上游更新
 
-从中文仓库的 `main` 分支开始同步：
+在中文仓库的 `main` 分支上确认工作区干净，先建立备份分支，再同步上游：
 
 ```bash
 git fetch upstream --tags
 git log --oneline --left-right HEAD...upstream/main
-git merge upstream/main
+git branch "backup/cn-before-$(git rev-parse --short HEAD)"
+git merge --no-commit --no-ff -X theirs upstream/main
 ```
 
-检查上游提交涉及的代码、依赖、安装方式、权限、安全提示和支持平台。普通程序改动尽量直接合并；更新界面文案译文时，不要改动安全逻辑、协议标识或上游行为。
+`-X theirs` 对冲突片段优先采用上游版本，不会整份覆盖未冲突的中文改动。自动合并后仍须检查剩余冲突以及能否正常构建。安全逻辑、权限、协议和启动流程以上游为准；在新版流程上恢复兼容的中文界面和社区扩展，并回归测试旧配置、模型选择和密钥传递。
 
 如果上游修改了 `README.md`，合并时保留中文首页，并从新上游提交更新英文原文副本：
 
@@ -86,7 +87,7 @@ git merge upstream/main
 git show upstream/main:README.md > README.en.md
 ```
 
-随后根据上游 README 和代码变化更新 `README.md`、`docs/zh-CN/quick-start.md` 中受影响的中文说明。检查所有下载链接、版本号、权限说明、模型能力和安全描述，再提交本地化更新。
+随后根据上游 README 和代码变化更新 `README.md`、`docs/zh-CN/quick-start.md` 中受影响的中文说明。检查所有下载链接、版本号、权限说明、模型能力和安全描述，确认测试通过后再用 `git add` 和 `git commit` 完成合并。
 
 每次同步后，更新本文件中的来源提交、日期和程序版本；在中文 README 顶部同步更新来源信息。建议每次上游发布或涉及安装、安全、权限的重大变化时做一次同步检查。
 

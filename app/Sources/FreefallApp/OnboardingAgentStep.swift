@@ -34,7 +34,7 @@ extension OnboardingView {
     /// Who receives data with this provider, from the same rule as the
     /// disclosure (Live off, as it is during setup).
     func dataLine(_ provider: String) -> String {
-        let model = provider == state.provider ? state.model : BrainLaunch.provider(named: provider).defaultModel
+        let model = provider == state.provider ? state.model : ModelChoice.preselectedModel(provider: provider)
         let r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
                                       openAIKey: state.keyIsSaved("OPENAI_API_KEY"),
                                       localBaseURL: state.localBaseURL, voiceLocal: state.voiceStaysLocal, custom: state.activeCustom)
@@ -54,8 +54,43 @@ extension OnboardingView {
     /// speech to text and the safety check still go to that company.
     static let demoLine = "演示模型在本机运行，不会执行操作；它只展示计划和操作位置。要完成实际任务，请选择可用模型。"
 
+    static let firstLookHint = "这次预演无需模型、密钥或权限。Freefall 只会演示如何把指令转为滚动操作，"
+        + "不会实际滚动、采集屏幕或向外发送数据。"
+
+    /// What the first look did, in one line; nil before it ran.
+    var firstLookLine: String? {
+        switch state.firstLookState {
+        case .idle: return nil
+        case .running: return state.brainNote ?? "正在本机启动 Freefall"
+        case .done:
+            let time = state.firstLookMS.map { "（\($0) 毫秒）" } ?? ""
+            return "已完成\(time)：无需模型即可识别“\(AppState.instantDemoText)”。本次仅预演，未实际滚动。"
+        case .failed(let why): return why
+        }
+    }
+
+    /// "See it work first", before any choice: the instant dry run (OnboardingFlow.firstLookAllowed).
+    @ViewBuilder var firstLookSection: some View {
+        if state.firstLookAvailable || state.firstLookState != .idle {
+            HStack(spacing: 10) {
+                Button(state.firstLookState == .idle ? "先试试“\(AppState.instantDemoText)”"
+                                                     : "再试一次“\(AppState.instantDemoText)”") {
+                    state.runFirstLook()
+                }
+                .buttonStyle(OBTextButton(accent: true))
+                .disabled(state.firstLook || !state.firstLookAvailable)
+                .obControl("先试试：\(AppState.instantDemoText)", hint: Self.firstLookHint)
+                if let line = firstLookLine {
+                    Text(line).font(.callout).foregroundStyle(OB.ink2).lineLimit(2)
+                        .obLabel(line)
+                }
+            }
+        }
+    }
+
     @ViewBuilder var agentStep: some View {
         VStack(alignment: .leading, spacing: 16) {
+            firstLookSection
             signedInSection
             manualSection
             if state.provider == "Demo" {
@@ -106,7 +141,14 @@ extension OnboardingView {
                 .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(OB.line, lineWidth: 1))
             }
-            Text("Freefall 只会向各工具查询登录状态，不会打开它们的凭据文件。")
+            if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("这台 Mac 已安装 Codex。登录 ChatGPT 后即可使用你的套餐，无需 API 密钥。")
+                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                    ChatGPTSignInControls(state: state)
+                }
+            }
+            Text("Freefall 只向工具查询登录状态，不会打开登录凭据文件。")
                 .font(.caption).foregroundStyle(OB.ink2)
         }
     }
@@ -183,12 +225,13 @@ extension OnboardingView {
                                selection: Binding(get: { state.provider }, set: { pick($0) }))
                     if Self.manualProviders.contains(where: { $0.value == state.provider }) {
                         if state.provider == "Local" {
-                            Text("在本机使用 Ollama，无需密钥，也不经过云端。请自行安装 Ollama 并下载一次模型；Freefall 不会代你下载。")
+                            Text(BrainLaunch.localPullHint(model: state.model))
                                 .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                         } else {
                             keyRow
                         }
                         modelRow
+                        ModelPicksNote(provider: state.provider, model: state.model)
                         Text(dataLine(state.provider)).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
                     }
                     CustomModelControls(state: state, editor: $customEditor)

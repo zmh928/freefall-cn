@@ -49,7 +49,8 @@ _HINTS = {
 class RelayError(ProviderError):
     def __init__(self, category, *, code=None, status=None, retryable=False):
         self.category = category
-        self.status = status
+        # Relay retries are scoped to the opted-in task, not generic HTTP retries.
+        self.relay_status = status
         self.retryable = retryable
         message = _MESSAGES[category]
         if code:

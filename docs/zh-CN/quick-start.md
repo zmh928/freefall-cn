@@ -1,12 +1,12 @@
 # Freefall 中文快速上手
 
-本指南根据上游 `main` 分支提交 `4ddb9ab5ba59b7576f63ae4d8a7423344bd25bee` 整理。上游持续更新，安装包、模型和设置名称可能变化；遇到差异时，请以[上游 README](../../README.en.md)和[最新发布说明](https://github.com/walidboulanouar/freefall/releases)为准。
+本指南根据上游 `main` 分支提交 `8fc22dd0255aebf05d1aa777dd2920ebdcdd472a` 整理。上游持续更新，安装包、模型和设置名称可能变化；遇到差异时，请以[上游 README](../../README.en.md)和[最新发布说明](https://github.com/walidboulanouar/freefall/releases)为准。
 
 ## 1. 安装
 
 ### macOS
 
-Freefall 的 Mac App 要求 macOS 14 或更高版本。请从[上游 Releases](https://github.com/walidboulanouar/freefall/releases)下载 DMG，或使用上游安装脚本：
+上游 DMG 支持搭载 Apple 芯片且运行 macOS 14 或更高版本的 Mac。请从[上游 Releases](https://github.com/walidboulanouar/freefall/releases)下载 DMG，或使用上游安装脚本：
 
 ```bash
 curl -fsSL https://walidboulanouar.github.io/freefall/install.sh | sh
@@ -25,11 +25,11 @@ make app
 open app/build/Freefall.app
 ```
 
-仅安装命令行程序可以运行 `make brain-only`。上游 Windows MSI 和 Linux AppImage 目前仍为预览版本，具体支持情况以发布说明为准。
+`make app` 默认复用稳定签名，方便在本机更新时保留已有的 macOS 权限。仅安装命令行程序可以运行 `make brain-only`。上游 Windows MSI 和 Linux AppImage 目前仍为预览版本，具体支持情况以发布说明为准。
 
 ## 2. 完成首次设置
 
-首次启动时，按向导选择模型并授予权限。Mac App 会把你输入的 API Key 保存在当前用户的登录钥匙串中，并显示数据会发送给哪个服务商。
+首次启动时，可先在向导中用模拟画面预演，无需申请权限。使用真实画面前，请选择模型，确认共享范围并按提示授予权限。Mac App 会把你输入的 API Key 保存在当前用户的登录钥匙串中，并显示数据会发送给哪个服务商。
 
 没有密钥也可以选 **Demo**。Demo 使用固定示例，不调用在线模型；它适合查看 Dry-run 的流程，不代表真实模型的操作效果。
 
@@ -40,6 +40,7 @@ open app/build/Freefall.app
 | 屏幕录制 | 向 Freefall 提供当前画面 |
 | 辅助功能 | 读取界面元素、聚焦控件并执行操作 |
 | 麦克风 | 按住快捷键说话 |
+| 语音识别 | 配置的语音识别及下载的模型不可用时，可授权使用 Apple 本机语音识别作为备用方案 |
 | 输入监控 | 某些系统配置下监听紧急停止快捷键才需要 |
 
 授予屏幕录制权限后，如果画面仍无法读取，完全退出并重新打开 Freefall，让 macOS 重新应用权限。

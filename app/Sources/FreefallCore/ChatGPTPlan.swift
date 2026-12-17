@@ -24,16 +24,60 @@ public enum ChatGPTPlan {
         public var summary: String {
             switch self {
             case .unchecked: return "正在检查 Codex CLI"
-            case .missing: return "未找到 Codex CLI。请安装后在终端运行 codex login。"
-            case .chatgpt: return "已找到 Codex CLI，并已登录 ChatGPT。"
-            case .apiKey: return "Codex 使用 API 密钥登录，而非 ChatGPT 套餐。请运行 codex login 并选择 ChatGPT。"
-            case .signedOut: return "已找到 Codex CLI，但尚未登录。请在终端运行 codex login。"
-            case .unknown: return "已找到 Codex CLI，但无法确认其登录状态。"
+            case .missing: return "未找到 Codex CLI。请先安装，然后在终端执行 codex login。"
+            case .chatgpt: return "已检测到 Codex CLI，已通过 ChatGPT 登录。"
+            case .apiKey: return "Codex 当前使用 API 密钥。请通过 ChatGPT 登录以使用套餐。"
+            case .signedOut: return "已安装 Codex CLI，但尚未登录。请通过 ChatGPT 登录以使用套餐。"
+            case .unknown: return "已检测到 Codex CLI，但无法确定登录状态。"
             }
         }
 
         /// The option can be turned on only with a ChatGPT sign-in.
         public var usable: Bool { self == .chatgpt }
+
+        /// "Sign in with ChatGPT" is offered: Codex is installed and not
+        /// signed in with ChatGPT.
+        public var canSignIn: Bool { [.signedOut, .apiKey, .unknown].contains(self) }
+    }
+
+    // MARK: - Sign in from the app
+
+    /// "Sign in with ChatGPT" runs `codex login` for the user: Codex opens
+    /// its own sign-in page in the browser and saves its own sign-in. The
+    /// app never sees a token; it reads `codex login status` afterwards.
+    public static let signInArguments = ["login"]
+    /// How long the browser step may take before the app gives up.
+    public static let signInTimeout: TimeInterval = 180
+
+    public enum SignInProgress: Equatable, Sendable {
+        case idle
+        /// `codex login` is running; `page` is its sign-in link when it printed one.
+        case waiting(page: URL?)
+        case failed(String)
+    }
+
+    /// The sign-in link `codex login` printed, only when it is OpenAI's own
+    /// sign-in page over HTTPS. Anything else is never offered to open.
+    public static func signInPage(in output: String) -> URL? {
+        for word in output.split(whereSeparator: { $0.isWhitespace || $0 == "\"" || $0 == "'" || $0 == "<" || $0 == ">" }) {
+            guard word.hasPrefix("https://"),
+                  let url = URL(string: String(word).trimmingCharacters(in: CharacterSet(charactersIn: ".,;)"))),
+                  url.scheme == "https", url.host?.lowercased() == "auth.openai.com", url.user == nil, url.port == nil
+            else { continue }
+            return url
+        }
+        return nil
+    }
+
+    /// What to say when `codex login` ended without a ChatGPT sign-in.
+    /// Nil when it worked.
+    public static func signInFailure(exitCode: Int32?, timedOut: Bool, cancelled: Bool, after: SignIn) -> String? {
+        if after.usable { return nil }
+        if cancelled { return "已取消登录。" }
+        if timedOut { return "登录超过 3 分钟，已停止。请重试。" }
+        if after == .apiKey { return "Codex 仍使用 API 密钥登录。请在页面选择“Sign in with ChatGPT”。" }
+        if let exitCode, exitCode != 0 { return "Codex 未完成登录（退出码 \(exitCode)）。请重试。" }
+        return "Codex 未报告 ChatGPT 登录成功。请重试。"
     }
 
     /// The usual install folders, searched before PATH so an earlier PATH

@@ -9,7 +9,7 @@ import httpx
 
 from ..config import _is_loopback
 from ._http import _safe_error_text
-from .base import Frame, Message, ProviderError, StreamTiming
+from .base import Frame, Message, ProviderError, StreamTiming, parse_retry_after
 
 
 def image_part(frame: Frame):
@@ -38,9 +38,11 @@ class OpenAIResponses:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
 
-    def _http_error(self, status, host, body):
+    def _http_error(self, status, host, body, retry_after=None):
         reason = _safe_error_text(body, limit=200)
-        return ProviderError(f"HTTP {status} from {host}" + (f": {reason}" if reason else ""))
+        return ProviderError(
+            f"HTTP {status} from {host}" + (f": {reason}" if reason else ""), status=status, retry_after=retry_after
+        )
 
     def _event_error(self, event):
         kind = event.get("type")
@@ -74,7 +76,12 @@ class OpenAIResponses:
                 if not response.is_success:
                     # The body says why (invalid_api_key, model_not_found,
                     # rate_limit_exceeded); keys are scrubbed from it.
-                    raise self._http_error(response.status_code, host, await response.aread())
+                    raise self._http_error(
+                        response.status_code,
+                        host,
+                        await response.aread(),
+                        parse_retry_after(response.headers.get("retry-after")),
+                    )
                 saw_event = False
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):

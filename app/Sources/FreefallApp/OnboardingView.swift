@@ -335,6 +335,9 @@ struct OnboardingView: View {
                     RoundedRectangle(cornerRadius: 2).fill(OB.action).frame(width: 4).padding(.vertical, 14)
                         .accessibilityHidden(true)
                 }
+            Text(Disclosure.onDeviceSpeech)
+                .font(.callout).foregroundStyle(OB.ink2)
+                .fixedSize(horizontal: false, vertical: true)
             if let new = state.disclosureNewLine {
                 Label(new, systemImage: "exclamationmark.circle.fill")
                     .font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
@@ -386,12 +389,12 @@ struct OnboardingView: View {
     }
 
     static let permissionInfo = [
-        PermissionInfo(icon: "hand.tap.fill", name: "辅助功能",
-                       why: "代你点击按钮和输入文字；你一触碰鼠标，操作就会立即停止。", pane: "Privacy_Accessibility"),
+        PermissionInfo(icon: "hand.tap.fill", name: ControlPermission.name(),
+                       why: "代你点击按钮和输入。你一移动鼠标，操作就会停止。", pane: "Privacy_Accessibility"),
         PermissionInfo(icon: "rectangle.dashed.badge.record", name: "屏幕录制",
-                       why: "查看屏幕内容，以便确定点击位置。", pane: "Privacy_ScreenCapture"),
+                       why: "查看屏幕，确定点击位置。", pane: "Privacy_ScreenCapture"),
         PermissionInfo(icon: "mic.fill", name: "麦克风",
-                       why: "按住语音快捷键时聆听你的语音。", pane: "Privacy_Microphone"),
+                       why: "按住语音快捷键时聆听你的指令。", pane: "Privacy_Microphone"),
     ]
 
     @ViewBuilder var permissionsStep: some View {
@@ -441,6 +444,9 @@ struct OnboardingView: View {
                 Text(p.name).font(.system(.title3, weight: .semibold)).foregroundStyle(OB.ink)
                 Text(p.why).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                 if isMic, let note = micNote { Text(note).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink) }
+                if i == 0, let note = ControlPermission.note() {
+                    Text(note).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)

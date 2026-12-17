@@ -41,6 +41,8 @@ private func watchState(_ mic: FakeMic) -> AppState {
     s.voiceOn = true
     s.consent = Disclosure.Consent(accepted: Set(s.recipients(includeLive: true)))
     s.startAudioWatch = { _ in { } }  // no timer in tests: tests call the check directly
+    s.readPermissions = { .init(screenRecording: true, accessibility: true, microphone: .allowed) }
+    s.recordReadiness = { _ in }
     s.session = ClientSession(config: SessionConfig())
     s.status = .connected
     return s
@@ -157,11 +159,11 @@ private func watchState(_ mic: FakeMic) -> AppState {
     state.startListening()
     #expect(!state.listening)
     #expect(state.overlay.model.state == .error)
-    #expect(state.overlay.model.labelText == "Microphone unavailable")
+    #expect(state.overlay.model.labelText == "麦克风不可用")
 
     now += 5
     state.checkMicrophoneAudio()
-    #expect(state.overlay.model.labelText == "Microphone unavailable")
+    #expect(state.overlay.model.labelText == "麦克风不可用")
 }
 
 // MARK: - Live

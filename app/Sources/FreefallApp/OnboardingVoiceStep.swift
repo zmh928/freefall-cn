@@ -84,8 +84,8 @@ extension OnboardingView {
 
     var speechNote: String {
         state.speechModel.isEmpty
-            ? "只有选择模型后才会下载。你可以暂时跳过，稍后在设置 > 语音中选择。"
-            : "语音会保留在本机，但识别出的文字仍会发送给你选择的模型。"
+            ? "选择模型后才会下载。也可以暂时跳过，稍后在“设置 > 语音”中选择。"
+            : "语音保留在这台 Mac 上，实时模式将保持关闭。转写的文字仍会发送给所选模型。"
     }
 
     func speechRow(_ m: LocalSpeechModel) -> some View {

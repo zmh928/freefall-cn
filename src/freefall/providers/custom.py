@@ -28,7 +28,7 @@ from .openai_responses import OpenAIResponses
 
 
 class CustomResponses(OpenAIResponses):
-    def _http_error(self, status, host, body):
+    def _http_error(self, status, host, body, retry_after=None):
         try:
             data = json.loads(body[:65536])
         except (ValueError, RecursionError):
@@ -120,7 +120,7 @@ async def probe(model: str) -> str:
     except httpx.HTTPError:
         return "network"
     except RelayError as exc:
-        return f"http:{exc.status}" if exc.status is not None else f"relay:{exc.category}"
+        return f"http:{exc.relay_status}" if exc.relay_status is not None else f"relay:{exc.category}"
     except ProviderError as exc:
         status = re.match(r"HTTP (\d{3}) ", str(exc))
         return f"http:{status[1]}" if status else "stream"

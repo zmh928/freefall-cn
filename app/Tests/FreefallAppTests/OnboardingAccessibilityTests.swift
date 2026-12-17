@@ -77,11 +77,11 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
-    .agent: ["第 1 步，共 3 步：AI 助手", "选择 AI 助手", "已在这台 Mac 上登录", "使用 ChatGPT", "重新检查",
+    .agent: ["第 1 步，共 3 步：AI 助手", "选择 AI 助手", "先试试：向下滚动", "已在这台 Mac 上登录", "使用 ChatGPT", "重新检查",
              "手动配置", "只想先看看？使用演示模型", "跳过", "继续"],
-    .share: ["第 1 步，共 3 步：AI 助手，数据共享", "发送哪些数据，以及发送给谁", "共享: 整个屏幕",
+    .share: ["第 1 步，共 3 步：AI 助手，数据共享", "发送哪些数据，以及发送给谁", "Freefall 运行期间会将屏幕", "共享: 整个屏幕",
              "共享: 隐私模式：单个应用", "返回", "我已了解"],
-    .permissions: ["第 2 步，共 3 步：权限", "允许 Freefall 查看、聆听并操作", "辅助功能：已允许",
+    .permissions: ["第 2 步，共 3 步：权限", "允许 Freefall 查看、聆听并操作", "\(ControlPermission.name())：已允许",
                    "屏幕录制：尚未允许", "麦克风：尚未允许", "返回", "继续"],
     .voice: ["第 3 步，共 3 步：语音", "与 Freefall 交谈", "Control 键和空格键", "语音转文字", "下载 Parakeet v3",
              "正在使用云端语音识别", "朗读回答", "语音引擎: 本机", "语音引擎: OpenAI",

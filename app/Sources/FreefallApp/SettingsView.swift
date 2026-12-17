@@ -25,6 +25,7 @@ struct SettingsView: View {
     @ViewState var customEditor: CustomModel?
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
+    @ViewState var reportNote: String?
     @ViewState var noteApp = ""
     @ViewState var noteText = ""
     /// The app whose notes Remove is about to delete (asks first).
@@ -126,7 +127,7 @@ struct SettingsView: View {
             Toggle(isOn: $state.confirmRisky) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("发送、删除、付款或输入密码前先询问我")
-                    Text("其他操作不会询问。关闭后，Freefall 将不再请求确认。").font(T.callout).foregroundStyle(P.ink2)
+                    Text("关闭后，Freefall 只会在退出应用、关闭窗口或标签页之前询问。").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
             Stepper(value: $state.countdown, in: 1...10) {
@@ -199,6 +200,7 @@ struct SettingsView: View {
                 }
             }
             CustomModelControls(state: state, editor: $customEditor)
+            if state.activeCustom == nil { ModelPicksNote(provider: state.provider, model: state.model) }
             ChatGPTPlanRow(state: state)
         }
     }
@@ -288,11 +290,18 @@ struct SettingsView: View {
             memorySection
             appNotesSection
             Section(header: FormHeader("权限")) {
-                permissionRow("屏幕录制", CGPreflightScreenCaptureAccess()) {
+                let granted = state.currentPermissions()
+                permissionRow("屏幕录制", granted.screenRecordingWorks) {
                     PermissionsModel.open("Privacy_ScreenCapture")
                 }
-                permissionRow("辅助功能", AXIsProcessTrusted()) {
+                permissionRow(ControlPermission.name(), granted.accessibility) {
                     PermissionsModel.open("Privacy_Accessibility")
+                }
+                if let note = ControlPermission.note() {
+                    Text(note).font(T.callout).foregroundStyle(P.ink2)
+                }
+                if let stale = InputReadiness.staleGrantNote(granted) {
+                    Text(stale).font(T.callout).foregroundStyle(P.ink2)
                 }
                 permissionRow("麦克风", mic.status == .authorized,
                               button: mic.status == .notDetermined ? "允许" : "打开") {
@@ -380,6 +389,11 @@ struct SettingsView: View {
                         Text("语音仅保留在这台 Mac 上")
                         Text("你的语音由本机上的 Whisper 服务（\(BrainLaunch.Voice.localURL)）转换为文字，不会发送到云端。请求文字仍会发送给你选择的模型。开启此选项时，实时模式会关闭，因为实时模式会将语音传给模型。首次使用需按 README 中“语音仅保留在本机”一节设置服务。")
                             .font(T.callout).foregroundStyle(P.ink2)
+                        if let m = LocalSpeechModel.named(state.speechModel) {
+                            // The model wins over this switch, so off here does not mean Live can start.
+                            Text("\(m.name) 已在下方“语音识别”中选中。使用该模型时，即使关闭此开关，实时模式也会保持关闭。")
+                                .font(T.callout).foregroundStyle(P.ink2)
+                        }
                     }
                 }
                 Picker("语言", selection: Binding(get: { state.voiceLanguage }, set: { code in
@@ -561,6 +575,13 @@ struct SettingsView: View {
                         Text("版本 \(Freefall.version)。开源，支持多种模型。").font(T.callout).foregroundStyle(P.ink2)
                     }
                 }
+            }
+            Section(header: FormHeader("遇到问题？")) {
+                HStack {
+                    Button("复制诊断报告") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "已复制" : "复制失败" }
+                    if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
+                }
+                Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }

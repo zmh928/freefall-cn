@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.2.0</string>
+	<string>0.3.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSApplicationCategoryType</key>
@@ -36,6 +36,8 @@
 	<string>Freefall 会查看你的屏幕，以了解你询问的内容并检查操作结果。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>按住语音快捷键时，Freefall 会聆听你的语音请求。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>按键说话无法转写时，Freefall 会改用这台 Mac 上的 Apple 语音识别，备用识别过程不会上传语音。</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>根据你的请求，Freefall 会通过 Apple Events 控制 Mac 上的应用。</string>
 	<key>NSAccessibilityUsageDescription</key>
