@@ -40,7 +40,7 @@ from ..tasks.routines import Recording
 from ..elements import ElementStore
 from ..types import Frame
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
-from . import routines
+from . import routines, task_plugins, zh_app_open
 
 HEADER = struct.Struct(">BdI")
 OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
@@ -240,6 +240,7 @@ class Session:
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
         self._last_note_id = 0
         self.serial = 0
+        self.cn_music_receipt = None  # last verified player action, never persisted
         self.sent_cmd_id = None  # the last cmd_id sent in computer.commands (dispatch.py)
         self.pending = {}
         self.audio = bytearray()
@@ -1010,8 +1011,11 @@ class Session:
             intent = instant.match(
                 text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
             )
+            intent = zh_app_open.refine(self, text, mode or self.mode, intent, user=user)
             if intent is not None:
+                self.cn_music_receipt = None
                 return self.start_instant(text, intent, mode, decider, user=user)
+        previous_music, self.cn_music_receipt = self.cn_music_receipt, None
         self.require_key(provider or self.cfg.provider)
         # A scripted planner (fake:demo and friends) replays fixed clicks and
         # keys without looking at the screen: never let them reach a real app.
@@ -1021,6 +1025,11 @@ class Session:
         self.mode = mode or self.mode
         try:
             b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None)
+            if user and key is None and provider is None and routine is None:
+                zh_app_open.configure_planner(self, b)
+                # Optional task verifiers are independent of the app-opening
+                # extension. Each plugin decides whether this task matches.
+                task_plugins.configure(self, b, text, previous_music)
         except Exception:
             self.mode = previous
             raise
@@ -1158,7 +1167,12 @@ class Session:
                 if getattr(b, "recording", None) is not None:
                     candidate = b.recording.candidate(result.status)
             else:
-                message = failure_message(result)
+                message = zh_app_open.failure_detail(b.cfg, result, failure_message(result))
+                if result.status == "error" and getattr(b, "cn_relay_notice", None):
+                    message = b.cn_relay_notice
+                verifier = getattr(b, "verifier", None)
+                if result.status == "unverified" and verifier and verifier.reason:
+                    message = verifier.reason
                 self.tasks.note(failure_note(result, message), t.id)
                 self.stopped.add(t.id)
                 log(f"task {t.id} {result.status}: {message}")
@@ -1239,7 +1253,8 @@ class Session:
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
+                b = self.brain(decider=decider, model=NoModel())
+                lines = zh_app_open.plan(intent, frame, self.pointer_px(frame), b.executor, self.mode)
                 await self.publish_tasks()
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
@@ -1500,6 +1515,7 @@ class Session:
 
     async def stop(self, notify=True):
         self.stopping = True
+        self.cn_music_receipt = None
         try:
             cancelled = []
             tools = []

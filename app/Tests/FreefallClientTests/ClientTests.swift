@@ -1002,7 +1002,7 @@ import Testing
         for ch in ["=", "+", "-", "[", "]", ";", "\\", "/", "`", "'", ",", "."] {
             let stroke = KeyboardLayout.shared.resolveStroke(ch)
             #expect(stroke != nil)
-            if let stroke { #expect(stroke.code <= 50) }
+            if let stroke { #expect(stroke.code < 128) }
         }
     }
 

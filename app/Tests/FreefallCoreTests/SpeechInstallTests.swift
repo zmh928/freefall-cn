@@ -46,7 +46,7 @@ private func ended(_ s: inout SpeechInstall) -> String? { s.ended() }
         #expect(begin(&s, "canary:180m-flash"))
         s.install(line: "progress 0.1")
         #expect(ended(&s) == nil)  // the tool exited without "ready"
-        #expect(s.state("canary:180m-flash") == .failed("The download stopped. Try again."))
+        #expect(s.state("canary:180m-flash") == .failed("下载已停止，请重试。"))
     }
 
     @Test func cancelLeavesTheModelMissing() {

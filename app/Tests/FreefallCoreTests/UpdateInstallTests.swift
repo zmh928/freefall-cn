@@ -87,21 +87,21 @@ import Testing
         guard case .refuse(let w1) = UpdateInstall.trust(running: team, candidate: other, manifestTeamID: "ABCDE12345") else {
             Issue.record("other team accepted"); return
         }
-        #expect(w1.contains("different developer"))
+        #expect(w1.contains("其他开发者"))
         guard case .refuse(let w2) = UpdateInstall.trust(running: team, candidate: team, manifestTeamID: "ZZZZZ99999") else {
             Issue.record("manifest team mismatch accepted"); return
         }
-        #expect(w2.contains("signed manifest names another developer"))
+        #expect(w2.contains("更新清单记录了另一位开发者"))
         if case .accept = UpdateInstall.trust(running: team, candidate: team, manifestTeamID: nil) { Issue.record("null manifest team accepted") }
         if case .accept = UpdateInstall.trust(running: team, candidate: adhoc, manifestTeamID: "ABCDE12345") { Issue.record("adhoc over team accepted") }
         if case .accept = UpdateInstall.trust(running: adhoc, candidate: .unsigned, manifestTeamID: nil) { Issue.record("broken accepted") }
         #expect(UpdateInstall.trust(running: adhoc, candidate: adhoc, manifestTeamID: nil) == .accept(note: UpdateInstall.adhocNote))
-        #expect(UpdateInstall.adhocNote.contains("not notarized"))
+        #expect(UpdateInstall.adhocNote.contains("未经公证"))
         let tampered = UpdateInstall.Signature(valid: false, teamID: "ABCDE12345", adhoc: false)
         #expect(UpdateInstall.trust(running: tampered, candidate: adhoc, manifestTeamID: nil) == .refuse(UpdateInstall.runningBroken))
         #expect(UpdateInstall.trust(running: tampered, candidate: team, manifestTeamID: "ABCDE12345")
             == .refuse(UpdateInstall.runningBroken))
-        #expect(UpdateInstall.runningBroken == "Your installed Freefall's signature does not verify; reinstall from the releases page.")
+        #expect(UpdateInstall.runningBroken == "当前安装的 Freefall 签名验证失败，请从发行页面重新安装。")
     }
 
     // MARK: swap and rollback
@@ -170,10 +170,10 @@ import Testing
         try Self.makeApp(at: running, version: "0.2.0", sig: "valid adhoc")
         let i = installer()
         let cases: [(URL, String, String)] = [
-            (try dmg(version: "0.3.0", sig: "broken"), "0.3.0", "code signature is broken"),
-            (try dmg(version: "0.3.0", sig: "valid adhoc", id: "com.evil.app"), "0.3.0", "not Freefall"),
-            (try dmg(version: "0.2.5", sig: "valid adhoc"), "0.3.0", "not 0.3.0"),
-            (try dmg(version: "0.1.0", sig: "valid adhoc"), "0.1.0", "older version"),
+            (try dmg(version: "0.3.0", sig: "broken"), "0.3.0", "签名无效"),
+            (try dmg(version: "0.3.0", sig: "valid adhoc", id: "com.evil.app"), "0.3.0", "不是 Freefall"),
+            (try dmg(version: "0.2.5", sig: "valid adhoc"), "0.3.0", "而不是预期的 0.3.0"),
+            (try dmg(version: "0.1.0", sig: "valid adhoc"), "0.1.0", "将应用降级"),
         ]
         for (d, expected, words) in cases {
             do {
@@ -248,7 +248,7 @@ import Testing
                             expectedVersion: "0.3.0", manifestTeamID: "ABCDE12345")
             Issue.record("a self-signed certificate carrying the team ID was accepted")
         } catch let f as UpdateInstall.Failure {
-            #expect(f.message.contains("code signature is broken"), "\(f.message)")
+            #expect(f.message.contains("签名无效"), "\(f.message)")
         }
         #expect(version(running) == "0.2.0")
         #expect(try FileManager.default.contentsOfDirectory(atPath: apps.path) == ["Freefall.app"])
@@ -291,7 +291,7 @@ import Testing
             _ = try installer().stage(dmg: image, runningApp: running, expectedVersion: "0.3.0", manifestTeamID: nil)
             Issue.record("a symlinked Freefall.app was staged")
         } catch let f as UpdateInstall.Failure {
-            #expect(f.message.contains("a link or a file"), "\(f.message)")
+            #expect(f.message.contains("是链接或普通文件"), "\(f.message)")
         }
         #expect(try FileManager.default.contentsOfDirectory(atPath: apps.path) == ["Freefall.app"])
     }

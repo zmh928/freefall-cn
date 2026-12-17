@@ -289,6 +289,8 @@ APP_PROVIDERS = {
     "vercel": "vercel",
     "vercel ai gateway": "vercel",
     "local": "ollama",
+    "chatgpt plan": "chatgpt",
+    "chatgpt 套餐": "chatgpt",
     "demo": "fake",
 }
 # Set by Freefall.app on the brain it starts: the key env var names it supplied
@@ -343,7 +345,9 @@ def selected_key_report(cfg: Config, app_provider: str | None, app_key_saved: bo
         )
     if app_provider:
         account = KEY_ENV_FOR.get(APP_PROVIDERS.get(app_provider.lower(), ""))
-        if account is None:
+        if app_provider.lower() == "custom":
+            lines.append("Freefall.app 使用自定义模型。请在“设置 > 模型”中编辑配置并测试连接，终端不会读取其密钥。")
+        elif account is None:
             lines.append(f"Freefall.app uses {app_provider}, which needs no key.")
         elif app_key_saved:
             lines.append(

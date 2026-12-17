@@ -53,7 +53,7 @@ struct ModeSegments: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(disabled ? "Turn on Allow Drive mode in Settings first" : m.note)
+                .help(disabled ? "请先在设置中启用“接管模式”" : m.note)
                 .accessibilityLabel(m.title)
                 .accessibilityAddTraits(mode == m ? .isSelected : [])
             }
@@ -67,18 +67,18 @@ struct ModeSegments: View {
 extension InputMode {
     var title: String {
         switch self {
-        case .dryRun: return "Dry-run"
-        case .background: return "Background"
-        case .drive: return "Drive"
-        case .guide: return "Guide"
+        case .dryRun: return "预演"
+        case .background: return "后台操作"
+        case .drive: return "接管"
+        case .guide: return "引导"
         }
     }
     var note: String {
         switch self {
-        case .dryRun: return "Shows what it would do. Nothing is clicked."
-        case .background: return "Acts in your apps while you keep working. Your pointer stays put."
-        case .drive: return "Uses your real mouse and keyboard. Move to take over."
-        case .guide: return "Explains, points and draws. You do the clicking; it never acts."
+        case .dryRun: return "显示计划要执行的操作，不会点击任何内容。"
+        case .background: return "在应用中执行操作时，你仍可继续工作，鼠标指针不会移动。"
+        case .drive: return "使用真实鼠标和键盘操作。移动鼠标即可接管。"
+        case .guide: return "提供讲解、指示和标注，由你亲自点击；Freefall 不会代为操作。"
         }
     }
 }
@@ -186,8 +186,8 @@ struct FormHeader: View {
 }
 
 func formatDuration(_ s: Double) -> String {
-    if s < 10 { return String(format: "%.1f s", s) }
-    if s < 60 { return String(format: "%.0f s", s) }
-    if s < 3600 { return String(format: "%.0f min", s / 60) }
-    return String(format: "%.0f h", s / 3600)
+    if s < 10 { return String(format: "%.1f 秒", s) }
+    if s < 60 { return String(format: "%.0f 秒", s) }
+    if s < 3600 { return String(format: "%.0f 分钟", s / 60) }
+    return String(format: "%.0f 小时", s / 3600)
 }

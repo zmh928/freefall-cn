@@ -159,13 +159,13 @@ public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
 
     public static let all: [LocalSpeechModel] = [
         .init(id: "parakeet:v3", name: "Parakeet v3", size: "670 MB",
-              note: "Recommended. Accurate and quick, 25 European languages."),
+              note: "推荐。识别准确、速度快，支持 25 种欧洲语言。"),
         .init(id: "canary:180m-flash", name: "Canary 180M Flash", size: "580 MB",
-              note: "Fastest, but misses more words. English, French, German or Spanish. Uses your Mac's language by default."),
+              note: "速度最快，但容易漏词。支持英语、法语、德语和西班牙语；默认使用这台 Mac 的语言。"),
         .init(id: "whisper:small", name: "Whisper Small", size: "250 MB",
-              note: "Smallest, 99 languages. About 2 s a sentence on an Intel Mac; weak on single words."),
+              note: "体积最小，支持 99 种语言。在 Intel Mac 上每句约需 2 秒；对单个词的识别较弱。"),
         .init(id: "whisper:turbo", name: "Whisper Turbo", size: "1.1 GB",
-              note: "Accurate, 99 languages. Slow without a recent Mac: about 10 s a sentence on Intel. Uses up to 4 GB of memory."),
+              note: "识别准确，支持 99 种语言。较旧的 Mac 运行较慢：Intel Mac 上每句约需 10 秒；最多占用 4 GB 内存。"),
     ]
 
     /// The saved choice, or nil (cloud) when it names no model here.
@@ -194,7 +194,7 @@ public enum SpeechModelState: Equatable, Sendable {
         case "progress":
             guard parts.count == 2, let p = Double(parts[1]) else { return nil }
             self = .downloading(min(1, max(0, p)))
-        case "error": self = .failed(parts.count == 2 ? parts[1] : "The speech model could not be installed.")
+        case "error": self = .failed(parts.count == 2 ? parts[1] : "语音模型安装失败。")
         default: return nil
         }
     }
@@ -207,7 +207,7 @@ public enum SpeechModelState: Equatable, Sendable {
         for line in output.reversed() where line.hasPrefix("error ") {
             if case .failed(let why)? = SpeechModelState(line: line), !why.isEmpty { return why }
         }
-        return "The speech model could not be removed."
+        return "语音模型移除失败。"
     }
 }
 
@@ -244,6 +244,7 @@ public struct LiveActivity: Codable, Equatable, Sendable {
 public struct AXQuery: Codable, Equatable, Sendable {
     public var query_id: String
     public var app: String?
+    public var cn_netease_status: Bool? = nil  // negotiated read-only status, no element tree
 }
 
 /// One actionable element, frame in screenshot pixels of the latest frame.
@@ -296,6 +297,7 @@ public struct AXResult: Codable, Equatable, Sendable {
     public var query_id: String
     public var app: String?
     public var elements: [AXElementInfo]
+    public var cn_netease_status: String? = nil
     /// The app's window rectangles [x, y, w, h] in frame pixels.
     public var windows: [[Int]]?
     /// [width, height] of the frame these pixel coordinates belong to.
@@ -535,6 +537,7 @@ public struct WireCommand: Codable, Equatable, Sendable {
     public var target: Target?
     public var mode: String?
     public var image: Picture?
+    public var cn_app_open: String?  // optional, only for negotiated direct launches
     /// Newest frame seq the model had seen when it wrote this line.
     public var frame_seq: UInt32?
     public var element: ElementRef?
@@ -700,5 +703,5 @@ public enum Freefall {
     public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"
     public static let capabilities = ["ax.query", "ax.elements", "live", "voice.out"]
     /// Instant commands that need no model or key (src/freefall/instant.py).
-    public static let instantExamples = ["scroll down", "next tab", "zoom in", "open Safari", "again"]
+    public static let instantExamples = ["向下滚动", "下一个标签页", "放大", "打开 Safari", "再来一次"]
 }

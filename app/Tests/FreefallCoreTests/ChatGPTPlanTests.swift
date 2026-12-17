@@ -16,6 +16,12 @@ import Testing
         #expect(BrainLaunch.effectiveMode(requested: .background, provider: p.name, driveConsent: false) == .background)
     }
 
+    @Test func oldEnglishProviderNameStillResolvesAfterLocalization() {
+        let provider = BrainLaunch.provider(named: ChatGPTPlan.legacyProviderName)
+        #expect(provider.vendor == "chatgpt")
+        #expect(provider.name == ChatGPTPlan.providerName)
+    }
+
     @Test func findsCodexInUsualFoldersThenAbsolutePathOnly() {
         let home = "/h"
         let present: Set<String> = ["/h/.local/bin/codex"]
@@ -94,6 +100,6 @@ import Testing
         for s in [ChatGPTPlan.SignIn.unchecked, .missing, .chatgpt, .apiKey, .signedOut, .unknown] {
             #expect(!s.summary.isEmpty && !s.summary.contains("sk-"))
         }
-        #expect(ChatGPTPlan.explainer.contains("never reads your Codex sign-in"))
+        #expect(ChatGPTPlan.explainer.contains("不会读取 Codex 登录凭据"))
     }
 }

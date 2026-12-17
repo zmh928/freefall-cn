@@ -33,13 +33,13 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Freefall looks at your screen so it can see what you ask about and check its own work.</string>
+	<string>Freefall 会查看你的屏幕，以了解你询问的内容并检查操作结果。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Freefall listens while you hold the talk key so you can ask for things with your voice.</string>
+	<string>按住语音快捷键时，Freefall 会聆听你的语音请求。</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Freefall uses Apple Events to control apps on your Mac when you ask it to.</string>
+	<string>根据你的请求，Freefall 会通过 Apple Events 控制 Mac 上的应用。</string>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>Freefall uses Accessibility to press buttons and type in apps for you, and to stop the moment you touch the mouse or keyboard.</string>
+	<string>Freefall 会使用“辅助功能”权限在应用中点击按钮和输入内容；当你触碰鼠标或键盘时，会立即停止。</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 </dict>

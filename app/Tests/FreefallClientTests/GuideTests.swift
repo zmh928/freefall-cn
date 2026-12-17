@@ -300,7 +300,7 @@ final class FakeSink: PCMSink {
         tts.speak("hello")
         await waitUntil { !fallback.spoken.isEmpty }
         #expect(fallback.spoken == ["hello"])
-        #expect(errors.value.first?.contains("HTTP 401") == true)
+        #expect(errors.value.first?.contains("HTTP 状态码 401") == true)
         #expect(!errors.value.joined().contains("sk-secret"))
     }
 }

@@ -54,6 +54,19 @@ import Testing
 }
 
 @MainActor
+@Test func legacyChatGPTProviderSettingMigratesToTheChineseName() {
+    let suite = "ai.freefall.app.chatgpt-provider-migration-tests"
+    guard let store = UserDefaults(suiteName: suite) else { return }
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    store.set(ChatGPTPlan.legacyProviderName, forKey: "provider")
+
+    let state = AppState(store: store)
+    #expect(state.provider == ChatGPTPlan.providerName)
+    #expect(store.string(forKey: "provider") == ChatGPTPlan.providerName)
+}
+
+@MainActor
 @Test func spokenRepliesStayOffForUpgradingUsersAndKeepAnExplicitChoice() {
     let suite = "ai.freefall.app.voice-default-tests"
     guard let store = UserDefaults(suiteName: suite) else { return }
@@ -99,6 +112,6 @@ import Testing
 }
 
 @Test func demoLineDoesNotPromiseNothingLeavesTheMac() {
-    #expect(OnboardingView.demoLine.hasPrefix("Demo runs on this Mac and never acts."))
-    #expect(!OnboardingView.demoLine.contains("Nothing leaves"))
+    #expect(OnboardingView.demoLine.hasPrefix("演示模型在本机运行，不会执行操作"))
+    #expect(!OnboardingView.demoLine.contains("不会离开这台 Mac"))
 }

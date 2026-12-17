@@ -7,11 +7,20 @@ import Foundation
 public enum BrainLaunch {
     /// A provider the app offers, with the brain's vendor prefix and key name.
     public struct Provider: Equatable, Sendable {
-        public let name: String  // shown in the UI and stored in UserDefaults
+        public let name: String  // stable provider key stored in UserDefaults
         public let vendor: String  // brain spec prefix
         public let keyAccount: String?  // Keychain account = env var name
         public let defaultModel: String
         public let keyHint: String  // where to get a key, plain words
+        /// User-facing label; `name` remains the stable preference/provider key.
+        public var displayName: String {
+            switch name {
+            case "Local": return "本地（Ollama）"
+            case "Demo": return "演示"
+            case CustomModel.providerName: return "自定义"
+            default: return name
+            }
+        }
         /// Replays a fixed script without looking at the screen: dry run only.
         public var scripted: Bool { vendor == "fake" }
     }
@@ -42,7 +51,7 @@ public enum BrainLaunch {
 
     public static let providers: [Provider] = [
         Provider(name: "OpenRouter", vendor: "openrouter", keyAccount: "OPENROUTER_API_KEY",
-                 defaultModel: "google/gemini-3.1-flash-lite", keyHint: "One key for many models: openrouter.ai/keys"),
+                 defaultModel: "google/gemini-3.1-flash-lite", keyHint: "一个密钥即可使用多种模型：openrouter.ai/keys"),
         Provider(name: "OpenAI", vendor: "openai", keyAccount: "OPENAI_API_KEY",
                  defaultModel: "gpt-6-luna", keyHint: "platform.openai.com/api-keys"),
         Provider(name: "Anthropic", vendor: "anthropic", keyAccount: "ANTHROPIC_API_KEY",
@@ -52,14 +61,16 @@ public enum BrainLaunch {
         Provider(name: "DeepSeek", vendor: "deepseek", keyAccount: "DEEPSEEK_API_KEY",
                  defaultModel: "deepseek-flash", keyHint: "platform.deepseek.com/api_keys"),
         Provider(name: "Local", vendor: "ollama", keyAccount: nil,
-                 defaultModel: "qwen2.5vl:7b", keyHint: "Runs on this Mac with Ollama, no key needed"),
+                 defaultModel: "qwen2.5vl:7b", keyHint: "使用这台 Mac 上的 Ollama，无需密钥"),
         Provider(name: ChatGPTPlan.providerName, vendor: "chatgpt", keyAccount: nil,
-                 defaultModel: "default", keyHint: "Uses your own Codex CLI (codex login), no API key"),
+                 defaultModel: "default", keyHint: "使用你自己的 Codex CLI（codex login），无需 API 密钥"),
+        Provider(name: CustomModel.providerName, vendor: "custom", keyAccount: nil,
+                 defaultModel: "", keyHint: "每条自定义配置使用独立的密钥"),
         Provider(name: "Demo", vendor: "fake", keyAccount: nil,
-                 defaultModel: "demo", keyHint: "A scripted model for a first look: no key, no network"),
+                 defaultModel: "demo", keyHint: "体验用的固定演示模型：无需密钥，也不联网"),
     ]
 
-    /// Every Keychain account the app can store (Settings > Models > API keys).
+    /// Built-in Keychain accounts. Custom profiles have individual accounts.
     public static var keyAccounts: [String] { providers.compactMap(\.keyAccount) }
 
     /// The accounts handed to the brain the app starts: the selected
@@ -97,10 +108,14 @@ public enum BrainLaunch {
     /// leaves a brain with stale keys behind. A brain started by hand keeps
     /// its own environment; this is only the app's launch.
     public static func childEnvironment(base: [String: String], keys: [String: String],
-                                        ownerToken: String? = nil) -> [String: String] {
+                                        custom: CustomModel? = nil, ownerToken: String? = nil) -> [String: String] {
         var env = base.filter { !isInheritedAPIKeyEnv($0.key) }
         env.removeValue(forKey: ownerTokenEnv)  // only the token made for this launch
-        let given = keys.filter { !$0.value.isEmpty }
+        env["FREEFALL_CUSTOM_BASE_URL"] = custom?.baseURL
+        env["FREEFALL_CUSTOM_FORMAT"] = custom?.format.rawValue
+        env[CustomModel.keyVariable] = nil
+        var given = keys.filter { !$0.value.isEmpty && !$0.key.hasPrefix("custom.") }
+        if let custom, let value = keys[custom.account], !value.isEmpty { given[CustomModel.keyVariable] = value }
         for (k, v) in given { env[k] = v }
         if let ownerToken { env[ownerTokenEnv] = ownerToken }
         env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
@@ -174,9 +189,9 @@ public enum BrainLaunch {
     /// in the app are not pushed to it.
     public static func externalBrainNote(brainURL: String, provider name: String, keySaved: Bool) -> String {
         let p = provider(named: name)
-        var note = "Using the brain already running at \(brainURL)."
+        var note = "正在使用已运行于 \(brainURL) 的脑端服务。"
         if let account = p.keyAccount, keySaved {
-            note += " Your \(p.name) key is saved in Freefall, but this brain was started outside the app and uses its own environment (\(account))."
+            note += "Freefall 已保存你的 \(p.name) 密钥，但该脑端服务由应用外部启动，使用其自身环境变量（\(account)）。"
         }
         return note
     }
@@ -196,7 +211,10 @@ public enum BrainLaunch {
     }
 
     public static func provider(named name: String) -> Provider {
-        providers.first { $0.name.lowercased() == name.lowercased() } ?? providers[0]
+        providers.first { $0.name.lowercased() == name.lowercased() }
+            ?? (name.caseInsensitiveCompare(ChatGPTPlan.legacyProviderName) == .orderedSame
+                ? providers.first { $0.vendor == "chatgpt" } : nil)
+            ?? providers[0]
     }
 
     /// "OpenRouter" + "google/gemini-3.1-flash-lite" -> "openrouter:google/gemini-3.1-flash-lite".
@@ -284,11 +302,11 @@ public enum BrainLaunch {
         public static let localSTT = "whisper-local"
         public static let localURL = "http://127.0.0.1:8178/v1"
 
-        /// Shown in Settings > Voice; English names, codes as Whisper takes them.
+        /// Names shown in Settings > Voice; codes are the values Whisper expects.
         public static let languages: [(code: String, name: String)] = [
-            ("", "Detect automatically"), ("en", "English"), ("es", "Spanish"), ("fr", "French"),
-            ("de", "German"), ("pt", "Portuguese (Brazil)"), ("ar", "Arabic"), ("hi", "Hindi"),
-            ("zh", "Chinese"), ("ja", "Japanese"), ("ko", "Korean"), ("ru", "Russian"),
+            ("", "自动检测"), ("en", "英语"), ("es", "西班牙语"), ("fr", "法语"),
+            ("de", "德语"), ("pt", "葡萄牙语（巴西）"), ("ar", "阿拉伯语"), ("hi", "印地语"),
+            ("zh", "中文"), ("ja", "日语"), ("ko", "韩语"), ("ru", "俄语"),
         ]
 
         /// Extra `serve` arguments. Only known codes pass, so a stored value
@@ -357,7 +375,7 @@ public enum BrainLaunch {
     }
 
     public static let notInstalledMessage =
-        "Freefall could not find its brain. In the Freefall folder, run: make app"
+        "Freefall 找不到脑端服务。请在 Freefall 文件夹中运行：make app"
 
     /// Turn the tail of the brain's log into one plain sentence. `bundled`:
     /// the brain shipped inside the app, so the fix is a fresh download, not
@@ -366,24 +384,24 @@ public enum BrainLaunch {
         let t = logTail
         if bundled && (t.contains("No module named") || t.contains("ModuleNotFoundError")
             || t.contains("Library not loaded") || t.contains("code signature")) {
-            return "Freefall's built-in brain is damaged. Download Freefall again and replace the app."
+            return "Freefall 内置脑端服务已损坏。请重新下载 Freefall 并替换当前应用。"
         }
         if t.contains("No module named") || t.contains("ModuleNotFoundError") {
-            return "The brain's Python setup is incomplete. In the Freefall folder, run: make app"
+            return "脑端服务的 Python 环境尚未配置完整。请在 Freefall 文件夹中运行：make app"
         }
         if t.contains("already in use") || t.contains("Address already in use") || t.contains("Errno 48") {
-            return "Port \(port) is taken by another program. Quit it, or change the brain URL in Settings."
+            return "端口 \(port) 已被其他程序占用。请退出占用该端口的程序，或在设置中更改脑端服务地址。"
         }
         if t.contains("must be private") {
-            return "The folder ~/.freefall is shared with other users. Run: chmod 700 ~/.freefall"
+            return "文件夹 ~/.freefall 对其他用户开放。请运行：chmod 700 ~/.freefall"
         }
         if t.contains("requires a different Python") || t.contains("SyntaxError") {
-            return "The brain needs Python 3.11 or newer. Run: make app"
+            return "脑端服务需要 Python 3.11 或更高版本。请运行：make app"
         }
         let last = t.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
         if let last, !last.isEmpty {
-            return "The brain stopped: \(last.prefix(160))"
+            return "脑端服务已停止：\(last.prefix(160))"
         }
-        return "The brain did not start. See ~/Library/Logs/Freefall/brain.log"
+        return "脑端服务未能启动。请查看 ~/Library/Logs/Freefall/brain.log"
     }
 }

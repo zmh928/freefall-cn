@@ -20,32 +20,32 @@ import Testing
                      "audio_empty", "capture_start", "task", "error", "something_new"] {
             let n = CompanionNotice.error(code: code, message: long)
             #expect(n.short.count <= CompanionNotice.limit, "\(code): \(n.short)")
-            #expect(!n.short.isEmpty && n.full == long.trimmingCharacters(in: .whitespaces))
+            #expect(!n.short.isEmpty && n.full.contains(long.trimmingCharacters(in: .whitespaces)))
         }
     }
 
     @Test func aLongModelErrorGetsAPlainLineAndTheCardKeepsTheReason() {
         let quota = "Task failed: ProviderError: HTTP 429 from api.example.com: rate limit reached for requests"
-        #expect(CompanionNotice.error(code: "task", message: quota).short == "The model is busy or out of quota")
+        #expect(CompanionNotice.error(code: "task", message: quota).short == "模型服务繁忙或额度不足")
         let key = "Task failed: ProviderError: HTTP 401 from api.example.com: invalid api key provided [redacted]"
         let n = CompanionNotice.error(code: "task", message: key)
-        #expect(n.short == "The model refused the key" && n.full == key)
+        #expect(n.short == "模型服务拒绝了密钥" && n.full == "模型服务拒绝了密钥。详细信息：\(key)")
         let slow = "Task failed: ProviderError: the Codex turn took longer than 120 s, so it was stopped by Freefall"
-        #expect(CompanionNotice.error(code: "task", message: slow).short == "The model took too long")
+        #expect(CompanionNotice.error(code: "task", message: slow).short == "模型响应超时")
     }
 
     @Test func aShortErrorIsShownAsItIs() {
         let n = CompanionNotice.error(code: "audio_empty", message: "No audio: hold the talk keys")
-        #expect(n.short == "No audio: hold the talk keys" && n.full == n.short)
+        #expect(n.short == "没有听清语音" && n.full == n.short)
     }
 
     @Test func theConnectionNoticesFitAndExplain() {
         let r = CompanionNotice.reconnecting(reason: "The network connection was lost.", attempt: 2, of: 5)
-        #expect(r.short == "Lost the brain. Reconnecting" && r.short.count <= 40)
-        #expect(r.full.contains("The network connection was lost.") && r.full.contains("try 2 of 5"))
+        #expect(r.short == "脑端连接断开，正在重连" && r.short.count <= 40)
+        #expect(r.full.contains("The network connection was lost.") && r.full.contains("第 2/5 次"))
         let g = CompanionNotice.gaveUp(reason: "Could not connect to the server.", tries: 5)
-        #expect(g.short == "Can't reach the brain" && g.full.contains("after 5 tries") && g.full.contains("Settings > Brain"))
-        #expect(CompanionNotice.reconnected.short == "Back online")
+        #expect(g.short == "无法连接脑端服务" && g.full.contains("尝试连接 5 次") && g.full.contains("设置 > 脑端服务"))
+        #expect(CompanionNotice.reconnected.short == "脑端连接已恢复")
     }
 
     @Test func retriesBackOffThenStop() {

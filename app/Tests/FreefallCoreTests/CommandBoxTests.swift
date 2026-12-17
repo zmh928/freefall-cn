@@ -161,22 +161,22 @@ private func floating(_ size: CGSize, on visible: CGRect) -> CGRect {
     #expect(CommandBox.openShortcutProblem(open: open, talk: talk, stop: nil, systemHeld: false) == nil)
     #expect(CommandBox.openShortcutProblem(open: nil, talk: talk, stop: nil, systemHeld: true) == nil)
     #expect(CommandBox.openShortcutProblem(open: open, talk: open, stop: nil, systemHeld: false)?
-        .contains("is your talk shortcut") == true)
+        .contains("已用于语音输入") == true)
     #expect(CommandBox.openShortcutProblem(open: open, talk: talk, stop: open, systemHeld: false)?
-        .contains("is your stop shortcut") == true)
+        .contains("已用于停止操作") == true)
     #expect(CommandBox.openShortcutProblem(open: open, talk: talk, stop: nil, systemHeld: true)?
-        .contains("switches the keyboard input source") == true)
+        .contains("切换键盘输入法") == true)
     #expect(CommandBox.openShortcutProblem(open: open, talk: talk, stop: nil, systemHeld: false, registered: false)?
-        .contains("already used by another app") == true)
+        .contains("已被其他应用占用") == true)
     // Every note says where to fix it.
     #expect(CommandBox.openShortcutProblem(open: open, talk: open, stop: nil, systemHeld: false)?
-        .contains("Settings > Shortcuts") == true)
+        .contains("设置 > 快捷键 > 打开命令框") == true)
 }
 
 @Test func everyFreefallShortcutNeedsItsOwnKeys() {
     let c = ShortcutRules.conflict(Shortcut.defaultTalk, others: [Shortcut.defaultTalk])
     #expect(c?.blocking == true)
-    #expect(c?.message.contains("already a Freefall shortcut") == true)
+    #expect(c?.message.contains("Freefall 的其他功能占用") == true)
     #expect(!ShortcutRules.allowed(Shortcut(keyCode: 53, modifiers: [.control]), others: []))  // Esc
     #expect(!ShortcutRules.allowed(Shortcut("cmd+space")!, others: []))  // Spotlight
 }

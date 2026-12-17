@@ -75,11 +75,10 @@ public enum UpdateInstall {
         case refuse(String)
     }
 
-    public static let adhocNote = "This build is not notarized. Freefall checked the signed update manifest and the "
-        + "download's SHA-256 instead. After the restart, macOS will ask you to allow Screen Recording, "
-        + "Accessibility and Microphone again."
+    public static let adhocNote = "此版本未经公证。Freefall 改为验证了已签名的更新清单和下载文件的 SHA-256。"
+        + "重新启动后，macOS 会再次请求屏幕录制、辅助功能和麦克风权限。"
 
-    public static let runningBroken = "Your installed Freefall's signature does not verify; reinstall from the releases page."
+    public static let runningBroken = "当前安装的 Freefall 签名验证失败，请从发行页面重新安装。"
 
     /// The rule: a running Developer ID build accepts only the same team ID,
     /// and the signed manifest must name that team too. A running ad-hoc build
@@ -88,16 +87,14 @@ public enum UpdateInstall {
     public static func trust(running: Signature, candidate: Signature, manifestTeamID: String?) -> Trust {
         guard running.valid else { return .refuse(runningBroken) }
         guard candidate.valid else {
-            return .refuse("The downloaded app's code signature is broken, so it was not installed.")
+            return .refuse("下载的应用签名无效，因此未安装。")
         }
         if let team = running.teamID, !team.isEmpty, !running.adhoc {
             guard candidate.teamID == team, !candidate.adhoc else {
-                return .refuse("The downloaded app is signed by a different developer (\(candidate.teamID ?? "none")), "
-                    + "so it was not installed.")
+                return .refuse("下载的应用由其他开发者（\(candidate.teamID ?? "未知")）签名，因此未安装。")
             }
             guard manifestTeamID == team else {
-                return .refuse("The signed manifest names another developer (\(manifestTeamID ?? "none")), so the "
-                    + "update was not installed.")
+                return .refuse("已签名的更新清单记录了另一位开发者（\(manifestTeamID ?? "未知")），因此未安装更新。")
             }
             return .accept(note: nil)
         }
@@ -119,7 +116,7 @@ public enum UpdateInstall {
         public func attach(_ dmg: URL, at mountPoint: URL) throws -> String? {
             let (status, out) = Self.run(["attach", "-nobrowse", "-readonly", "-noautoopen", "-plist",
                                           "-mountpoint", mountPoint.path, dmg.path])
-            if status != 0 { throw Failure("The downloaded disk image could not be opened (hdiutil \(status)).") }
+            if status != 0 { throw Failure("无法打开下载的磁盘映像（hdiutil \(status)）。") }
             return Self.wholeDisk(plist: out)
         }
         public func detach(_ mountPoint: URL, device: String?) {
@@ -239,10 +236,10 @@ public final class UpdateInstaller {
             // attributesOfItem does not follow a final symlink (lstat): a link
             // named Freefall.app pointing anywhere else is refused, not copied.
             guard let type = (try? fm.attributesOfItem(atPath: source.path))?[.type] as? FileAttributeType else {
-                throw UpdateInstall.Failure("The disk image has no Freefall.app, so nothing was installed.")
+                throw UpdateInstall.Failure("磁盘映像中没有 Freefall.app，因此未安装任何内容。")
             }
             guard type == .typeDirectory else {
-                throw UpdateInstall.Failure("The disk image's Freefall.app is a link or a file, not an app, so nothing was installed.")
+                throw UpdateInstall.Failure("磁盘映像中的 Freefall.app 是链接或普通文件，不是应用，因此未安装。")
             }
             try fm.copyItem(at: source, to: staged)
         } catch let f as UpdateInstall.Failure {
@@ -250,7 +247,7 @@ public final class UpdateInstaller {
             throw f
         } catch {
             try? fm.removeItem(at: staged)
-            throw UpdateInstall.Failure("Could not copy the new version next to Freefall: \(error.localizedDescription)")
+            throw UpdateInstall.Failure("无法将新版本复制到 Freefall 所在位置：\(error.localizedDescription)")
         }
         do {
             try check(staged: staged, runningApp: runningApp, expectedVersion: expectedVersion,
@@ -269,13 +266,13 @@ public final class UpdateInstaller {
     func check(staged: URL, runningApp: URL, expectedVersion: String, manifestTeamID: String?) throws {
         let new = Self.bundleInfo(staged), old = Self.bundleInfo(runningApp)
         guard let id = new.id, id == old.id else {
-            throw UpdateInstall.Failure("The downloaded app is not Freefall (\(new.id ?? "no bundle id")), so it was not installed.")
+            throw UpdateInstall.Failure("下载的应用不是 Freefall（\(new.id ?? "缺少应用标识")），因此未安装。")
         }
         guard new.version == expectedVersion else {
-            throw UpdateInstall.Failure("The downloaded app is version \(new.version ?? "?"), not \(expectedVersion), so it was not installed.")
+            throw UpdateInstall.Failure("下载的应用版本为 \(new.version ?? "未知")，而不是预期的 \(expectedVersion)，因此未安装。")
         }
         if let current = old.version, !UpdateCheck.isNewer(expectedVersion, than: current) {
-            throw UpdateInstall.Failure("The update would go back to an older version, so it was not installed.")
+            throw UpdateInstall.Failure("该更新会将应用降级，因此未安装。")
         }
         let (running, candidate) = signaturePair(runningApp: runningApp, staged: staged)
         switch UpdateInstall.trust(running: running, candidate: candidate, manifestTeamID: manifestTeamID) {
@@ -323,7 +320,7 @@ public final class UpdateInstaller {
             _ = try fm.replaceItemAt(runningApp, withItemAt: staged.app, backupItemName: backupName,
                                      options: [.withoutDeletingBackupItem])
         } catch {
-            throw UpdateInstall.Failure("Could not replace Freefall (\(error.localizedDescription)). Nothing was changed.")
+            throw UpdateInstall.Failure("无法替换 Freefall（\(error.localizedDescription)）。未更改任何内容。")
         }
         if fm.fileExists(atPath: backup.path) { try fm.moveItem(at: backup, to: previousApp) }
         let state = UpdateInstall.State(fromVersion: fromVersion, toVersion: staged.version, appPath: runningApp.path,
@@ -380,7 +377,7 @@ public final class UpdateInstaller {
     /// build is deleted and the state cleared.
     public func rollback(runningApp: URL) throws {
         guard let s = load(), fm.fileExists(atPath: s.previousPath) else {
-            throw UpdateInstall.Failure("The previous version is no longer on this Mac.")
+            throw UpdateInstall.Failure("这台 Mac 上已没有先前使用的版本。")
         }
         let previous = URL(fileURLWithPath: s.previousPath)
         let staged = Self.stagedApp(next: runningApp)
@@ -390,7 +387,7 @@ public final class UpdateInstaller {
             _ = try fm.replaceItemAt(runningApp, withItemAt: staged)
         } catch {
             try? fm.removeItem(at: staged)
-            throw UpdateInstall.Failure("Could not go back (\(error.localizedDescription)). Nothing was changed.")
+            throw UpdateInstall.Failure("无法恢复到先前版本（\(error.localizedDescription)）。未更改任何内容。")
         }
         try? fm.removeItem(at: previous)
         try? fm.removeItem(at: stateURL)

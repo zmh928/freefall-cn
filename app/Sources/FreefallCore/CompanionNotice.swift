@@ -39,44 +39,52 @@ public struct CompanionNotice: Equatable, Sendable {
     /// long ones get a plain summary by code, and the card keeps the message.
     public static func error(code: String, message: String) -> CompanionNotice {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        if msg.count <= limit, !msg.isEmpty { return CompanionNotice(short: msg, full: msg) }
+        if let known = knownTaskIssue(msg) { return known }
+        if code == "instant", let launch = launchIssue(msg) { return launch }
+        let hasChinese = msg.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+        if msg.count <= limit, !msg.isEmpty, hasChinese { return CompanionNotice(short: msg, full: msg) }
         let lower = msg.lowercased()
         let short: String
         switch code {
         case "timeout":
-            short = "Took too long, so I stopped"
+            short = "耗时过长，已停止"
         case "stuck":
-            short = "Stuck on the same step, so I stopped"
+            short = "操作没有进展，已停止"
         case "max_turns":
-            short = "Ran out of steps before finishing"
+            short = "达到操作次数上限，尚未完成"
         case "unverified":
-            short = "Done, but I could not confirm it"
+            short = "操作已结束，但无法确认结果"
         case "instant":
-            short = "That command did not run"
+            short = "指令未执行"
         case "insert":
-            short = "Insert did not run"
+            short = "未能输入回答"
         case "agent_acting":
-            short = "Another agent is acting"
+            short = "另一个代理正在操作"
         case "acting_lock":
-            short = "Cannot create the acting lock"
+            short = "无法创建操作锁"
         case "audio", "audio_busy", "audio_empty":
-            short = "I could not hear that"
+            short = "没有听清语音"
         case "capture_start":
-            short = "Screen capture stopped"
+            short = "屏幕捕获已停止"
         default:
             if lower.contains("401") || lower.contains("403") || lower.contains("api key") || lower.contains("unauthorized") {
-                short = "The model refused the key"
+                short = "模型服务拒绝了密钥"
             } else if lower.contains("429") || lower.contains("quota") || lower.contains("rate limit") {
-                short = "The model is busy or out of quota"
+                short = "模型服务繁忙或额度不足"
             } else if lower.contains("timed out") || lower.contains("took longer") || lower.contains("timeout") {
-                short = "The model took too long"
+                short = "模型响应超时"
             } else if lower.contains("connect") || lower.contains("network") || lower.contains("offline") {
-                short = "Could not reach the model"
+                short = "无法连接模型服务"
             } else {
-                short = "That did not work"
+                short = "操作未成功"
             }
         }
-        return CompanionNotice(short: short, full: msg.isEmpty ? short : msg)
+        // These audio codes have a stable, short explanation in the client;
+        // the original English implementation detail adds no useful context.
+        if ["audio", "audio_busy", "audio_empty"].contains(code), msg.count <= limit {
+            return CompanionNotice(short: short, full: short)
+        }
+        return CompanionNotice(short: short, full: msg.isEmpty || hasChinese ? (msg.isEmpty ? short : msg) : "\(short)。详细信息：\(msg)")
     }
 
     // MARK: - The connection to the brain
@@ -85,23 +93,23 @@ public struct CompanionNotice: Equatable, Sendable {
     public static func reconnecting(reason: String, attempt: Int, of total: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
-            short: "Lost the brain. Reconnecting",
-            full: "Freefall lost its connection to the brain" + (why.isEmpty ? "" : " (\(why))")
-                + ". It is reconnecting by itself (try \(attempt) of \(total)). Nothing runs until it is back.")
+            short: "脑端连接断开，正在重连",
+            full: "Freefall 与脑端服务的连接已断开" + (why.isEmpty ? "" : "（\(why)）")
+                + "，正在自动重连（第 \(attempt)/\(total) 次）。连接恢复前不会执行操作。")
     }
 
     /// Back after a lost connection.
     public static let reconnected = CompanionNotice(
-        short: "Back online",
-        full: "Freefall is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it.")
+        short: "脑端连接已恢复",
+        full: "Freefall 已重新连接脑端服务。连接中断时正在运行的任务已停止；如需继续，请重新发送指令。")
 
     /// Every try failed: the user decides what next.
     public static func gaveUp(reason: String, tries: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
-            short: "Can't reach the brain",
-            full: "Freefall could not reach the brain after \(tries) tries" + (why.isEmpty ? "" : " (\(why))")
-                + ". Check Settings > Brain, or ask again to try once more.")
+            short: "无法连接脑端服务",
+            full: "Freefall 尝试连接 \(tries) 次后仍无法连接脑端服务" + (why.isEmpty ? "" : "（\(why)）")
+                + "。请检查“设置 > 脑端服务”，或重新发送指令再试一次。")
     }
 }
 

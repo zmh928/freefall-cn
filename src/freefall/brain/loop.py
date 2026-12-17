@@ -212,6 +212,8 @@ class BrainConfig:
     # the system, reach another app or copy the whole screen. Refused here
     # like Background's, with the rest of that turn.
     private_drive: bool = False
+    # Opt-in for clients that need a new observation after a leading open.
+    observe_after_open: bool = False
 
 
 # macOS chords loginwindow handles even when posted to one app's process
@@ -1798,7 +1800,7 @@ class Brain:
         done_queued = False
 
         def handle(parsed: list, now: float, ls: float | None) -> None:
-            nonlocal n_cmds, done_queued
+            nonlocal n_cmds, done_queued, stopped
             pt = getattr(self.provider, "timing", None)
             headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
             for p in parsed:
@@ -1830,6 +1832,18 @@ class Brain:
                 assessment = asyncio.create_task(self.gate.assess(p, frame, context, **plan))
                 assessments.append(assessment)
                 queue.put_nowait((p, t, assessment, plan))
+                if (
+                    self.cfg.observe_after_open
+                    and n_cmds == 1
+                    and p.verb == "open"
+                    and not self._planned_held
+                    and not SCHEME.match(p.args["text"].strip())
+                    and "/" not in p.args["text"]
+                ):
+                    # A launch invalidates the old screen. Drain its gated command,
+                    # not the rest of this reply (including lines in this chunk).
+                    stopped = True
+                    return
                 if p.verb == "done":
                     done_queued = True
 
@@ -1860,6 +1874,8 @@ class Brain:
                 if "\n" in chunk:
                     parsed = parser.feed(chunk)
                     handle(parsed, now, line_start)
+                    if stopped:
+                        break
                     line_start = now if parser.buffer.strip() else None
                 else:
                     parser.feed(chunk)

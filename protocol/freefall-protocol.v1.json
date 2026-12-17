@@ -349,6 +349,7 @@
       "properties": {
         "query_id": {"type": "string"},
         "app": {"type": ["string", "null"]},
+        "cn_netease_status": {"type": ["string", "null"], "enum": ["playing", "paused", null], "description": "Negotiated read-only NetEase Music playback status."},
         "elements": {"type": "array", "items": {"$ref": "#/$defs/AXElement"}},
         "windows": {"type": "array", "items": {"$ref": "#/$defs/Rect"}},
         "frame": {"$ref": "#/$defs/Size"}
@@ -420,7 +421,8 @@
                     "type": "boolean"},
         "image": {"description": "Only with a `copy X Y W H` line: that region of frame `frame_seq`, cut by the brain, for the client to put on the clipboard.",
                   "type": "object", "required": ["png"], "additionalProperties": false,
-                  "properties": {"png": {"type": "string", "description": "base64 PNG"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}}
+                  "properties": {"png": {"type": "string", "description": "base64 PNG"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}},
+        "cn_app_open": {"type": ["string", "null"], "description": "Optional negotiated direct app-open presentation."}
       },
       "examples": [{"cmd_id": "0003", "line": "press #2", "seq": 18, "frame_seq": 18, "mode": "background", "element": {"table": "t1", "n": 2}}]
     },
@@ -531,7 +533,11 @@
       "x-events": ["ax.query"], "x-direction": "brain-to-client", "x-swift": "AXQuery",
       "description": "Only sent to clients whose session.create capabilities include ax.query. The answer holds only the bound target app's elements, or the frontmost app's in a session without a target.",
       "type": "object", "required": ["query_id"], "additionalProperties": false,
-      "properties": {"query_id": {"type": "string"}, "app": {"type": ["string", "null"]}},
+      "properties": {
+        "query_id": {"type": "string"},
+        "app": {"type": ["string", "null"]},
+        "cn_netease_status": {"type": ["boolean", "null"], "description": "Negotiated read-only NetEase Music playback status query."}
+      },
       "examples": [{"query_id": "ax_1"}]
     }
   }

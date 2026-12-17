@@ -38,13 +38,13 @@ import Testing
     @Test func notesNameWhoGetsThemLikeTheDisclosure() {
         #expect(Disclosure.notesRecipient(provider: "OpenAI", model: nil, localBaseURL: nil) == "OpenAI")
         #expect(Disclosure.notesRecipient(provider: "OpenRouter", model: "google/gemini-3.1-flash-lite", localBaseURL: nil)
-            == "OpenRouter (Google model)")
+            == "OpenRouter（Google 模型）")
         #expect(Disclosure.notesRecipient(provider: "Demo", model: nil, localBaseURL: nil) == nil)
         #expect(Disclosure.notesRecipient(provider: "Local", model: nil, localBaseURL: "http://127.0.0.1:11434/v1") == nil)
         #expect(Disclosure.notesRecipient(provider: "Local", model: nil, localBaseURL: "http://gpu-box.lan:11434/v1")
-            == "the Ollama server at gpu-box.lan")
-        #expect(Disclosure.appNotesLine(recipient: "OpenAI").contains("go to OpenAI"))
-        #expect(Disclosure.appNotesLine(recipient: nil).contains("stay on this Mac"))
+            == "Ollama 服务器 gpu-box.lan")
+        #expect(Disclosure.appNotesLine(recipient: "OpenAI").contains("发送给 OpenAI"))
+        #expect(Disclosure.appNotesLine(recipient: nil).contains("保存在本机"))
     }
 
     @Test func readsTheBrainsAnswer() throws {

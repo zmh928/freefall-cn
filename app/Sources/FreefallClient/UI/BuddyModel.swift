@@ -127,9 +127,9 @@ public final class BuddyModel: ObservableObject {
 
     // MARK: - Commands from the session
 
-    public func setLabel(_ label: String, detail: String? = nil) {
+    public func setLabel(_ label: String, detail _: String? = nil) {
         let s = BuddyState(label: label)
-        set(state: s, text: s == .working ? String((detail ?? label).prefix(28)) : (s == .idle ? "" : label))
+        set(state: s, text: s.word)
     }
 
     public func set(state s: BuddyState, text: String? = nil) {
@@ -138,7 +138,7 @@ public final class BuddyModel: ObservableObject {
         labelText = text ?? s.word
         if changed {
             lastStateChange = Self.now
-            Announcer.shared.announce("Freefall is \(labelText.isEmpty ? "idle" : labelText)")
+            Announcer.shared.announce("Freefall 状态：\(labelText.isEmpty ? "空闲" : labelText)")
         }
         errorStart = s == .error ? Self.now : nil
         if s == .done { burstStart = Self.now }
@@ -191,8 +191,8 @@ public final class BuddyModel: ObservableObject {
 
     public func requestConfirm(id: String, summary: String, countdown: Double) {
         confirm = Confirm(id: id, summary: summary, total: max(1, countdown), start: clock())
-        set(state: .waiting, text: "Waiting for you")
-        Announcer.shared.announce("Freefall wants to \(summary.lowercased()) in \(Int(countdown)) seconds", high: true)
+        set(state: .waiting, text: "等待你确认")
+        Announcer.shared.announce("Freefall 将在 \(Int(countdown)) 秒后执行：\(summary)", high: true)
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the

@@ -28,6 +28,8 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
     "text, kind, extra",
     [
         ("scroll down", "scroll", dict(dy=360)),
+        ("向下滚动", "scroll", dict(dy=360)),
+        ("向上滚动", "scroll", dict(dy=-360)),
         ("Scroll up 5", "scroll", dict(dy=-600)),
         ("scroll down by 2 notches", "scroll", dict(dy=240)),
         ("scroll down a bit", "scroll", dict(dy=120)),
@@ -44,9 +46,13 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
         ("Another page, please", "scroll", dict(pages=1.0)),
         ("one more page", "scroll", dict(pages=1.0)),
         ("next tab", "press", dict(keys=("control", "tab"))),
+        ("下一个标签页", "press", dict(keys=("control", "tab"))),
         ("go to the previous tab", "press", dict(keys=("control", "shift", "tab"))),
+        ("上一个标签页", "press", dict(keys=("control", "shift", "tab"))),
         ("zoom in", "press", dict(keys=("cmd", "="))),
+        ("放大", "press", dict(keys=("cmd", "="))),
         ("zoom out", "press", dict(keys=("cmd", "-"))),
+        ("缩小", "press", dict(keys=("cmd", "-"))),
         ("press cmd+t", "press", dict(keys=("cmd", "t"))),
         # Any whitespace after the verb, not just a literal space (#422):
         # pasted text with a tab or nonbreaking space is still this command.
@@ -73,6 +79,7 @@ from ws_test_server import APP_OWNER_TOKEN, owner_fields, socket_dir, ws_connect
         ("type\thello", "type", dict(text="hello")),
         ("type\u00a0hello", "type", dict(text="hello")),
         ("open Safari", "open", dict(text="Safari")),
+        ("打开 Safari", "open", dict(text="Safari")),
         ("open\tSafari", "open", dict(text="Safari")),
         ("open\u00a0Safari", "open", dict(text="Safari")),
         ("open the Downloads folder", "open", dict(text="Downloads")),
@@ -100,6 +107,7 @@ def test_grammar_matches(text, kind, extra):
         "scroll down 500",
         "click the Send button",
         "again",  # no scroll yet
+        "再来一次",  # no scroll yet
         "a little more",
         "",
         "   ",

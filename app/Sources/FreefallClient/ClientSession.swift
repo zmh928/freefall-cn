@@ -120,6 +120,9 @@ public final class ClientSession {
     public var events = SessionEvents()
     public let clock = SessionClock()
     public let executor: Executor
+    public internal(set) var directAppOpenEnabled = false
+    private var playbackTarget: ProcessIdentity?
+    var lastVerifiedPlayer: ProcessIdentity?
     public let connection: BrainConnection
     public let overlay: OverlayController?
     public private(set) var sessionID: String?
@@ -256,6 +259,10 @@ public final class ClientSession {
     /// What this client tells the brain it can do.
     var capabilities: [String] {
         var c = Freefall.capabilities
+        if directAppOpenEnabled { c.append(DirectAppOpen.capability) }
+        if directAppOpenEnabled, config.mode == .drive, config.driveConsent {
+            c += [NetEasePlayback.capability, NetEasePlayback.controlCapability, NetEasePlayback.statusCapability]
+        }
         if overlay != nil {
             c.append("draw")
             if config.drawingsVisible && config.captureMode == .screen && !config.isPrivate { c.append("draw.visible") }
@@ -290,7 +297,7 @@ public final class ClientSession {
             }
             if !t.start() {
                 if config.mode == .drive {
-                    events.disconnected("Drive requires Input Monitoring")
+                    events.disconnected("接管模式需要输入监控权限")
                     return
                 }
                 events.log("input tap unavailable; user takeover detection is off")
@@ -437,11 +444,11 @@ public final class ClientSession {
         let cause = error as NSError
         let message: String
         if !permitted {
-            message = "Check Screen Recording permission"
+            message = "请检查屏幕录制权限"
         } else if cause.domain == "Freefall", cause.code == 2 {
-            message = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
+            message = source.options.targetApp == nil ? "请选择要共享的应用" : "请显示要共享的应用窗口"
         } else {
-            message = "Screen capture failed. Try reconnecting."
+            message = "屏幕捕获失败，请尝试重新连接。"
         }
         events.log("capture failed: \(cause.domain) (\(cause.code))")
         // Launching any app can trigger a retry in Private mode.
@@ -571,6 +578,10 @@ public final class ClientSession {
     }
 
     func answerAX(_ q: AXQuery) {
+        if q.cn_netease_status == true {
+            answerPlaybackStatus(q)
+            return
+        }
         // A session with a target app answers about that target only (in
         // Private mode, the process the capture is bound to); the query's own
         // `app` is ignored.
@@ -587,6 +598,30 @@ public final class ClientSession {
                 self.send(EventType.axResult, AXResult(queryID: q.query_id, app: name, elements: els, windows: wins,
                                                           frame: mapping.map { [$0.shotW, $0.shotH] }))
                 self.events.axQuery(q, els.count, Date().timeIntervalSince(t0) * 1000)
+            }
+        }
+    }
+
+    /// No window titles, elements, coordinates, or media metadata cross the
+    /// wire. Only inspect the player when it owns the foreground throughout.
+    private func answerPlaybackStatus(_ q: AXQuery) {
+        let empty = AXResult(queryID: q.query_id, app: nil, elements: [])
+        guard capabilities.contains(NetEasePlayback.statusCapability), q.app == nil, !stopped, !busy, live == nil,
+              AXIsProcessTrusted(), let target = NetEasePlayback.frontmost(), target == NetEasePlayback.runningPlayer()
+        else { send(EventType.axResult, empty); return }
+        let ticket = generation
+        axWork.async { [weak self] in
+            guard let self, self.generation == ticket else { return }
+            let value = NetEasePlayback.status(target: target, active: NetEasePlayback.frontmost,
+                                               read: { NetEasePlayback.control($0)?.0 })
+            DispatchQueue.main.async {
+                guard self.generation == ticket else { return }
+                var reply = empty
+                if !self.busy, !self.stopped, self.live == nil, NetEasePlayback.frontmost() == target {
+                    reply.cn_netease_status = value
+                    if value == "playing" { self.lastVerifiedPlayer = target }
+                }
+                self.send(EventType.axResult, reply)
             }
         }
     }
@@ -813,6 +848,7 @@ public final class ClientSession {
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {
                 sessionID = c.session
+                lastVerifiedPlayer = nil
                 seenCmds.reset()  // a new session numbers its commands from 1 again
                 events.connected(c)
             }
@@ -823,7 +859,9 @@ public final class ClientSession {
                 planning = l.label == "Thinking" || l.label == "Working"
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
-                    halt(nack: nil)
+                    // Listening also ends every successful instant task. Keep
+                    // its player identity, never an unconsumed launch ticket.
+                    halt(nack: nil, keepPlayer: l.label == "Listening" && !busy)
                 }
                 overlay?.model.setLabel(Self.shownLabel(l.label, microphoneOpen: microphoneCapturing), detail: l.detail)
                 events.label(l)
@@ -1114,6 +1152,10 @@ public final class ClientSession {
     func pump() {
         guard inFlight == nil, !queue.isEmpty else { return }
         let cmd = queue.removeFirst()
+        let player = playbackTarget
+        playbackTarget = nil  // only the command immediately after the verified launch
+        let recent = lastVerifiedPlayer
+        lastVerifiedPlayer = nil
         inFlight = cmd
         busy = true
         // An Insert's `type` line, checked before any backend is picked.
@@ -1130,6 +1172,26 @@ public final class ClientSession {
             return
         }
         let ticket = generation
+        if let action = NetEaseAction(rawValue: cmd.line) {
+            guard directAppOpenEnabled, live == nil, backend.mode == .drive, backend.targetApp == nil,
+                  backend.held.isEmpty, action != .afterLaunch || player != nil else {
+                finish(cmd, NetEasePlayback.failure("music_target_changed")); return
+            }
+            guard let target = NetEasePlayback.runningPlayer() else {
+                finish(cmd, NetEasePlayback.failure("music_not_running")); return
+            }
+            axWork.async { [weak self] in
+                guard let self, self.generation == ticket else { return }
+                let out = NetEasePlayback.perform(action, target: target, launched: player, recent: recent,
+                                                  cancelled: { self.generation != ticket })
+                DispatchQueue.main.async {
+                    guard self.generation == ticket, self.inFlight?.cmd_id == cmd.cmd_id else { return }
+                    if out.ok { self.lastVerifiedPlayer = target }
+                    self.finish(cmd, out)
+                }
+            }
+            return
+        }
         let mapping = cmd.frame_seq.flatMap { frames[$0] } ?? latest
         let parsed = CommandParser.parse(cmd.line, width: mapping?.shotW, height: mapping?.shotH)
         guard let p = parsed, let command = p.command else {
@@ -1184,11 +1246,15 @@ public final class ClientSession {
         work.async { [weak self] in
             // Stopped while this waited on the queue: post nothing.
             guard let self, self.generation == ticket else { return }
-            let out = backend.execute(command, mapping: mapping)
-            DispatchQueue.main.async {
-                guard self.generation == ticket else { return }
-                self.finish(cmd, out)
+            let finish: (ExecOutcome) -> Void = { out in
+                DispatchQueue.main.async {
+                    guard self.generation == ticket else { return }
+                    self.finish(cmd, out)
+                }
             }
+            if self.directAppOpenEnabled, let presentation = cmd.cn_app_open,
+               DirectAppOpen.run(command, presentation, backend, cancelled: { self.generation != ticket }, finish: finish) { return }
+            finish(backend.execute(command, mapping: mapping))
         }
     }
 
@@ -1234,6 +1300,10 @@ public final class ClientSession {
 
     func finish(_ cmd: WireCommand, _ out: ExecOutcome) {
         guard inFlight?.cmd_id == cmd.cmd_id else { return }  // NACKed meanwhile
+        if directAppOpenEnabled, cmd.cn_app_open == NetEasePlayback.launch, out.ok, out.via == "workspace",
+           cmd.mode == "drive", CommandParser.parse(cmd.line)?.command == .open(target: "网易云音乐") {
+            playbackTarget = NetEasePlayback.frontmost()
+        }
         inFlight = nil
         busy = !queue.isEmpty
         lastRanCmd = cmd.cmd_id
@@ -1270,12 +1340,14 @@ public final class ClientSession {
     }
 
     /// Cancel pending work, release held input, tell the brain.
-    func halt(nack scope: NackScope?) {
+    func halt(nack scope: NackScope?, keepPlayer: Bool = false) {
         let interruptPlan = scope == .userInput && config.interruptsOnInput && planning && !takeoverPending
         planning = false
         overlay?.model.cancelPreview()  // nothing previewed runs after a stop
         let ids = ([inFlight] + queue.map { Optional($0) }).compactMap { $0?.cmd_id }
         queue.removeAll()
+        playbackTarget = nil
+        if !keepPlayer { lastVerifiedPlayer = nil }
         insertPending = false
         if scope == .escape {
             voice.flush()

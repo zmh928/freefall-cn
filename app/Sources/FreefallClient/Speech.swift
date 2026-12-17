@@ -212,7 +212,7 @@ public final class OpenAISpeech: SpeechEngine {
                 if even > 0 { sink.play(pending.prefix(even)); played = true }
             } catch {
                 guard current(gen) else { return }
-                onError?("cloud voice failed: \(Self.describe(error)); using the on-device voice")
+                onError?("云端语音播放失败：\(Self.describe(error))，将改用本机语音。")
                 if !played { fallback?.speak(text) }
             }
         }
@@ -221,8 +221,8 @@ public final class OpenAISpeech: SpeechEngine {
     public enum FetchError: Error, Equatable { case status(Int) }
 
     static func describe(_ error: Error) -> String {
-        if case FetchError.status(let code) = error { return "HTTP \(code)" }
-        return (error as? URLError).map { "network error \($0.code.rawValue)" } ?? "error"
+        if case FetchError.status(let code) = error { return "HTTP 状态码 \(code)" }
+        return (error as? URLError).map { "网络错误（代码 \($0.code.rawValue)）" } ?? "未知错误"
     }
 
     /// URLSession streaming: yields the body in pieces as they arrive.

@@ -34,7 +34,14 @@ struct TaskRecord: Identifiable, Codable, Equatable {
     var notes: [String] = []
     var steps: [Step] = []
     var duration: Double { (ended ?? Date()).timeIntervalSince(started) }
-    var landed: Bool { state == "done" }
+    // Old clients recorded a model's `done` (a no-op) as the only step
+    // even when its summary explicitly reported that music never started.
+    var unplayedClaim: Bool {
+        guard state == "done", mode == "drive", title.hasPrefix("播放") || title.hasPrefix("放一首"),
+              steps.count == 1, let step = steps.first, step.line.hasPrefix("done "), step.via == "noop" else { return false }
+        return ["未开始播放", "未能播放", "没有开始播放", "无法播放", "未播放"].contains { step.text.contains($0) }
+    }
+    var landed: Bool { state == "done" && !unplayedClaim }
 }
 
 /// A request waiting for the brain. A string literal is a typed request.
@@ -151,6 +158,9 @@ final class AppState: ObservableObject {
         }
     }
     @Published var brainURL: String { didSet { defaults.set(brainURL, forKey: "brainURL") } }
+    @Published var customModels: [CustomModel] {
+        didSet { defaults.set(try? JSONEncoder().encode(customModels), forKey: "customModels") }
+    }
     @Published var provider: String { didSet { defaults.set(provider, forKey: "provider") } }
     @Published var model: String { didSet { defaults.set(model, forKey: "model") } }
     @Published var driveConsent: Bool { didSet { defaults.set(driveConsent, forKey: "driveConsent"); if !driveConsent && mode == .drive { mode = .background } } }
@@ -215,20 +225,20 @@ final class AppState: ObservableObject {
 
     @Published var autoStartBrain: Bool { didSet { defaults.set(autoStartBrain, forKey: "autoStartBrain") } }
     /// Settings > Startup: check GitHub for a signed newer release once a day.
-    /// Off by default: until it is on, or the user clicks "Check for Updates...",
+    /// Off by default: until it is on, or the user clicks "检查更新…",
     /// Freefall makes no update request. It only tells; it never downloads by itself.
     @Published var updateDaily: Bool { didSet { defaults.set(updateDaily, forKey: "updateDailyCheck") } }
     /// Set by the update controller: one line in the popover when the daily check found a release.
     @Published var updateNote: String?
     /// Told after each brain start (updates: two failures in a row offer the previous version).
     var brainHealth: (Bool) -> Void = { _ in }
-    /// The popover's "Download…" on the update note (set by the app delegate).
+    /// The popover's "下载…" on the update note (set by the app delegate).
     var openUpdate: () -> Void = {}
-    /// "Voice stays on this Mac": speech-to-text on a local Whisper server (README: Voice that stays on your Mac).
+    /// "语音保留在本机": speech-to-text on a local Whisper server (README: Voice that stays on your Mac).
     @Published var voiceLocal: Bool { didSet { defaults.set(voiceLocal, forKey: "voiceLocal") } }
     /// Spoken language, ISO 639-1 ("" = detect).
     @Published var voiceLanguage: String { didSet { defaults.set(voiceLanguage, forKey: "voiceLanguage") } }
-    /// How much pointer motion counts as "you took control" in Drive and Dry-run.
+    /// How much pointer motion counts as "你已接管操作" in Drive and Dry-run.
     @Published var pointerTolerance: PointerTolerance {
         didSet {
             defaults.set(pointerTolerance.rawValue, forKey: "pointerTolerance")
@@ -256,10 +266,10 @@ final class AppState: ObservableObject {
         session?.setSpeech(speechSettings, key: { KeychainStore.read(account: "OPENAI_API_KEY") })
     }
 
-    /// "Play a test reply" (onboarding and Settings > Voice): one fixed line in
+    /// "播放语音示例" (onboarding and Settings > Voice): one fixed line in
     /// the picked voice. No microphone, no brain. The cloud voice sends only
     /// this line to OpenAI, and only with its key saved; otherwise it plays on this Mac.
-    static let testReplyText = "Hi, I'm Freefall. Hold the talk keys and tell me what to do."
+    static let testReplyText = "你好，我是 Freefall。按住说话快捷键，告诉我你需要做什么。"
     var testVoice: SpeechEngine?
 
     func playTestReply(_ text: String = AppState.testReplyText) {
@@ -329,9 +339,9 @@ final class AppState: ObservableObject {
     @Published var liveProvider: String { didSet { defaults.set(liveProvider, forKey: "liveProvider") } }
     /// One line about the brain: who runs it, or what went wrong, in plain words.
     @Published var brainNote: String?
-    /// "Use my ChatGPT plan": is the user's Codex CLI there and signed in (category only).
+    /// "使用我的 ChatGPT 套餐": is the user's Codex CLI there and signed in (category only).
     @Published var chatgptSignIn: ChatGPTPlan.SignIn = .unchecked
-    /// Onboarding's "Signed in on this Mac": each agent CLI's own status check (category only).
+    /// Onboarding's "已在这台 Mac 上登录": each agent CLI's own status check (category only).
     @Published var agentAccounts: [AgentCLI: AgentAccount] = [:]
     /// The onboarding page a first run left off on (`OnboardingStep.key`), so a
     /// relaunch (macOS asks to quit and reopen after Screen Recording) resumes there.
@@ -404,8 +414,16 @@ final class AppState: ObservableObject {
         }
         mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
-        provider = d.string(forKey: "provider") ?? "OpenAI"
-        model = d.string(forKey: "model") ?? "gpt-6-luna"
+        let profiles = d.data(forKey: "customModels").flatMap { try? JSONDecoder().decode([CustomModel].self, from: $0) } ?? []
+        customModels = profiles
+        let savedProvider = d.string(forKey: "provider")
+        if savedProvider?.caseInsensitiveCompare(ChatGPTPlan.legacyProviderName) == .orderedSame {
+            provider = ChatGPTPlan.providerName
+            d.set(ChatGPTPlan.providerName, forKey: "provider")
+        } else {
+            provider = savedProvider ?? "OpenAI"
+        }
+        model = savedProvider == CustomModel.providerName ? (profiles.first?.model ?? "") : (d.string(forKey: "model") ?? "gpt-6-luna")
         driveConsent = d.bool(forKey: "driveConsent")
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
@@ -476,7 +494,7 @@ final class AppState: ObservableObject {
     /// company from the recipients. The setting alone never counts.
     var voiceStaysLocal: Bool { BrainLaunch.Voice.staysLocal(brainReported: brainReportsVoiceLocal) }
 
-    /// "Voice stays on this Mac" turned on or off: Live streams the microphone
+    /// "语音保留在本机" turned on or off: Live streams the microphone
     /// to its model, so turning it on ends Live; then restart our brain.
     func setVoiceLocal(_ on: Bool) {
         voiceLocal = on
@@ -491,8 +509,8 @@ final class AppState: ObservableObject {
     /// safety check).
     func recipients(includeLive: Bool) -> [String] {
         Disclosure.recipients(provider: provider, model: model, liveProvider: includeLive ? LiveProviders.forApp(liveProvider) : nil,
-                              openAIKey: KeychainStore.has(account: "OPENAI_API_KEY"), localBaseURL: localBaseURL,
-                              voiceLocal: voiceStaysLocal)
+                              openAIKey: keyIsSaved("OPENAI_API_KEY"), localBaseURL: localBaseURL,
+                              voiceLocal: voiceStaysLocal, custom: activeCustom)
     }
 
     /// Where the Local (Ollama) model runs, as the brain will read it.
@@ -509,11 +527,12 @@ final class AppState: ObservableObject {
 
     /// Who receives per-app notes (the planner only), named like the disclosure.
     var notesRecipient: String? {
-        Disclosure.notesRecipient(provider: provider, model: model, localBaseURL: localBaseURL)
+        Disclosure.notesRecipient(provider: provider, model: model, localBaseURL: localBaseURL, custom: activeCustom)
     }
 
     var disclosureText: String {
-        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled)
+        Disclosure.firstRun(recipients: shownRecipients, voiceLocal: voiceStaysLocal, memoryOn: companion.memoryEnabled,
+                            custom: activeCustom)
     }
 
     /// The app Private mode shares, nil when none is picked.
@@ -526,7 +545,7 @@ final class AppState: ObservableObject {
     /// The streaming indicator line, while connected.
     var sendingText: String {
         Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
-                             active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal)
+                             active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal, custom: activeCustom)
     }
 
     /// Apps Private mode can share: running apps with a Dock icon, not Freefall.
@@ -577,7 +596,8 @@ final class AppState: ObservableObject {
     /// of that process only: the selected provider's, the Live model's, and
     /// OpenAI's (speech-to-text, safety checker). Read only for our own brain.
     var keyAccountsForBrain: [String] {
-        BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider))
+        let accounts = BrainLaunch.brainKeyAccounts(provider: provider, liveProvider: LiveProviders.forApp(liveProvider))
+        return accounts + (activeCustom.map { [$0.account] } ?? [])
     }
 
     /// What to say when the app uses a brain it did not start.
@@ -589,9 +609,15 @@ final class AppState: ObservableObject {
 
     /// Plain-words check before a real run: does the picked provider have a key?
     var missingKey: String? {
+        if provider == CustomModel.providerName {
+            guard let activeCustom, (try? activeCustom.validated()) == activeCustom else {
+                return "请在“设置 > 模型”中添加或修正自定义配置。"
+            }
+            return keyIsSaved(activeCustom.account) ? nil : "请在“设置 > 模型”中为自定义配置保存密钥。"
+        }
         let p = BrainLaunch.provider(named: provider)
         guard let account = p.keyAccount, !KeychainStore.has(account: account) else { return nil }
-        return "\(p.name) needs a key. Paste it in Settings > Models."
+        return "\(p.name) 需要 API 密钥。请在设置 > 模型中粘贴密钥。"
     }
 
     var current: TaskRecord? { tasks.first { $0.state == "active" } }
@@ -610,6 +636,10 @@ final class AppState: ObservableObject {
         session?.close()
         session = nil
         brainReportsVoiceLocal = nil  // the next brain says for itself
+        if provider == CustomModel.providerName, let why = missingKey {
+            failConnection(why)
+            return
+        }
         // Nothing is captured or sent before the user accepted the disclosure.
         guard disclosureAccepted else {
             status = .off
@@ -618,20 +648,18 @@ final class AppState: ObservableObject {
             return
         }
         guard let url = BrainLaunch.sessionURL(brainURL) else {
-            let why = "Enter a valid ws:// or wss:// address in Settings > Brain."
-            status = .unreachable(why)
-            brainNote = why
-            failPending(why)
-            endLiveWithoutSession()
+            let why = "请在设置 > 脑端服务中输入有效的 ws:// 或 wss:// 地址。"
+            failConnection(why)
             return
         }
         status = .connecting
         guard autoStartBrain, BrainLaunch.localEndpoint(url.absoluteString) != nil else {
+            if activeCustom != nil { failConnection(Self.customBrainNote); return }
             brainNote = brain.running ? nil : externalBrainNote  // keys are never pushed to a brain we did not start
             openSession(at: url)
             return
         }
-        brainNote = brain.running ? nil : "Starting the brain"
+        brainNote = brain.running ? nil : "正在启动脑端服务"
         ensureBrain(url.absoluteString) { [weak self] outcome in
             // A newer connect() owns the session now; this completion is stale.
             guard let self, self.connectionAttempt == attempt else { return }
@@ -639,12 +667,12 @@ final class AppState: ObservableObject {
             switch outcome {
             case .started:
                 self.brainNote = nil
-                self.openSession(at: url)
+                self.openSession(at: url, managed: true)
             case .alreadyRunning where !self.brain.running:
                 // Something this app did not start holds the brain's port: it
                 // could be another user's process or a sandboxed app, so it
-                // gets no session. A brain the user runs
-                // on purpose works with "Start the brain automatically" off.
+                // gets no session. A brain the user runs on purpose works with
+                // "Start the brain automatically" off.
                 let why = BrainLaunch.foreignListenerNote(url: url.absoluteString)
                 self.brainNote = why
                 self.status = .unreachable(why)
@@ -654,13 +682,17 @@ final class AppState: ObservableObject {
                 self.brainNote = nil
                 self.openSession(at: url)
             case .failed(let why):
-                self.brainNote = why
-                self.status = .unreachable(why)
-                self.failPending(why)
-                self.endLiveWithoutSession()
+                self.failConnection(why)
                 if self.reconnectAttempt > 0 { self.recover(after: why) }  // a retry that failed: the next one
             }
         }
+    }
+
+    private func failConnection(_ why: String) {
+        status = .unreachable(why)
+        brainNote = why
+        failPending(why)
+        endLiveWithoutSession()
     }
 
     /// Starts the brain we own (or finds one running), then calls `done` on
@@ -669,7 +701,7 @@ final class AppState: ObservableObject {
         let accounts = self.keyAccountsForBrain
         let read = self.brainKeys
         self.brain.ensure(brainURL: url, providerSpec: self.providerSpec, arguments: self.brainArguments,
-                          keys: { read(accounts) }, done: done)
+                          custom: self.activeCustom, keys: { read(accounts) }, done: done)
     }
 
     /// No session can open (the brain did not start, for example after a
@@ -678,20 +710,28 @@ final class AppState: ObservableObject {
     private func endLiveWithoutSession() {
         guard live else { return }
         endLive(notify: false)
-        overlay.model.showError("No brain to talk to: Live is off")
+        overlay.model.showError("没有可连接的脑端服务：实时模式已关闭")
     }
 
     /// A key or the model changed: restart the brain we started so it picks them up.
     func brainSettingsChanged() {
-        switch BrainLaunch.settingsChange(brainRunning: brain.running, sessionOpen: session != nil) {
+        let change = BrainLaunch.settingsChange(brainRunning: brain.running, sessionOpen: session != nil || status == .connecting)
+        switch change {
         case .nothing:
             return
         case .reconnect:
             connect()  // re-apply the effective mode (Demo = dry run)
         case .restart:
-            DispatchQueue.global().async { [self] in
-                brain.stop()
-                DispatchQueue.main.async { self.connect() }
+            // Invalidate the in-flight launch and close capture *before* an
+            // asynchronous stop: the old route no longer matches the UI.
+            let attempt = UUID()
+            connectionAttempt = attempt
+            session?.close()
+            session = nil
+            status = .connecting
+            brain.stopThen { [weak self] in
+                guard let self, self.connectionAttempt == attempt else { return }
+                self.connect()
             }
         }
     }
@@ -705,6 +745,10 @@ final class AppState: ObservableObject {
     /// one; on a first run nothing is connected yet and nothing else happens.
     /// ChatGPT plan restarts through `setUseChatGPTPlan`.
     func chooseModel(_ name: String) {
+        if name == CustomModel.providerName {
+            if let profile = customModels.first { selectCustom(profile.id) }
+            return
+        }
         if name == ChatGPTPlan.providerName { setUseChatGPTPlan(true); return }
         guard provider != name else { return }
         if name == "Demo" {
@@ -724,7 +768,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    func openSession(at url: URL) {
+    func openSession(at url: URL, managed: Bool = false) {
         session?.close()
         session = nil
         var cfg = SessionConfig()
@@ -773,6 +817,7 @@ final class AppState: ObservableObject {
         }
         let s = ClientSession(config: cfg, overlay: overlay)
         wire(s)
+        if managed && brain.running { s.enableDirectAppOpen() }
         status = .connecting
         session = s
         s.start()
@@ -816,7 +861,7 @@ final class AppState: ObservableObject {
         }
         s.events.liveState = { [weak self, weak s] l in
             guard let self, let s, self.session === s else { return }
-            self.liveDetail = l.error ?? l.provider.map { "\($0.split(separator: ":").last ?? "") · \(Int((l.fps ?? 1).rounded())) fps" }
+            self.liveDetail = l.error ?? l.provider.map { "\($0.split(separator: ":").last ?? "") · \(Int((l.fps ?? 1).rounded())) 帧/秒" }
             if !l.on && self.live { self.endLive(notify: false) }
         }
         s.events.say = { [weak self] text in
@@ -843,7 +888,7 @@ final class AppState: ObservableObject {
         s.events.log = { NSLog("Freefall: %@", $0) }
     }
 
-    /// `replay`: History's "Replay in Dry-run". The title may have been written
+    /// `replay`: History's "以预演模式重放". The title may have been written
     /// by the model or the Live model, so the brain starts it as a model task
     /// (origin "model") and it never becomes a remembered task or preference.
     func ask(_ text: String, replay: Bool = false) {
@@ -864,7 +909,7 @@ final class AppState: ObservableObject {
     var demoSaid = ""
     var demoTaskID: String?
 
-    /// Onboarding's "Use the Demo model": the scripted model, no key, no network.
+    /// Onboarding's "使用演示模型": the scripted model, no key, no network.
     func useDemoModel() {
         provider = "Demo"
         model = BrainLaunch.provider(named: "Demo").defaultModel
@@ -874,7 +919,7 @@ final class AppState: ObservableObject {
     /// the picked model, or the scripted Demo model when no key is set.
     func runDemo() {
         if let missing = missingKey {
-            demo = .failed(missing + " Or go back and pick the Demo model.")
+            demo = .failed(missing + " 或返回并选择演示模型。")
             return
         }
         demo = .running
@@ -882,15 +927,15 @@ final class AppState: ObservableObject {
         demoSaid = ""
         demoTaskID = nil
         forcedMode = .dryRun
-        pendingText = ["Find the most obvious button on screen and say what it does. Dry run: do not change anything."]
+        pendingText = ["找到屏幕上最明显的按钮，并说明它的作用。预演模式：不要更改任何内容。"]
         connect()
     }
 
     /// The first value moment, before any key: an instant command in a dry
-    /// run. The brain matches "scroll down" before any model call, so it
+    /// run. The brain matches the exact instant command before any model call, so it
     /// works with no model key and makes no network call.
     var demoInstant = false
-    static let instantDemoText = "scroll down"
+    static let instantDemoText = "向下滚动"
 
     func runInstantDemo() {
         demo = .running
@@ -910,7 +955,7 @@ final class AppState: ObservableObject {
         let key = TaskBook.run(session: brainSession, task: t.task_id)
         let planned = tasks.first { $0.run == key }?.steps.count ?? 0
         demo = t.state == "done" ? .done(planned: planned, said: demoSaid)
-            : .failed(t.notes?.last ?? "The dry run stopped before it finished.")
+            : .failed(t.notes?.last ?? "预演尚未完成便已停止。")
         forcedMode = nil
         connect()
     }
@@ -1039,7 +1084,7 @@ final class AppState: ObservableObject {
         // this Mac (the brain refuses it too), before asking for any consent.
         if voiceKeptLocal || voiceStaysLocal {
             wantsLive = false
-            overlay.model.showError("Voice stays on this Mac: Live is off")
+            overlay.model.showError("语音保留在本机：实时模式已关闭")
             return
         }
         // The Live model's company must be in what the user accepted; if it
@@ -1055,11 +1100,11 @@ final class AppState: ObservableObject {
         beginAudioCapture(requiresLive: true)
         do { try mic.start() } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError("麦克风不可用")
             return
         }
         live = true
-        liveDetail = "Starting"
+        liveDetail = "正在启动实时模式"
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
     }
@@ -1090,7 +1135,7 @@ final class AppState: ObservableObject {
             overlay.model.set(state: .listening)
         } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError("麦克风不可用")
         }
     }
 
@@ -1119,7 +1164,7 @@ final class AppState: ObservableObject {
         answerIsProblem = false
     }
 
-    /// What went wrong, in full, in the answer card ("What happened").
+    /// What went wrong, in full, in the answer card ("发生了什么").
     func showProblem(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
@@ -1166,7 +1211,7 @@ final class AppState: ObservableObject {
 
     func copyAnswer() {
         guard let answer else { return }
-        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "Copied" : "Could not copy"
+        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "已复制" : "无法复制"
     }
 
     /// Type the answer into the focused field of the app the user was in.
@@ -1176,14 +1221,14 @@ final class AppState: ObservableObject {
     func insertAnswer(after delay: TimeInterval = 0.35) {
         guard let answer else { return }
         guard let session, status == .connected else {
-            answerNote = "Not connected to the brain."
+            answerNote = "未连接到脑端服务。"
             return
         }
         NSApp.deactivate()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.session === session else { return }
             self.insertPending = session.insertAnswer(answer)
-            self.answerNote = self.insertPending ? "Inserting" : "Nothing to insert"
+            self.answerNote = self.insertPending ? "正在插入" : "没有可插入的内容"
         }
     }
 
@@ -1193,7 +1238,7 @@ final class AppState: ObservableObject {
     func insertFinished(ok: Bool, dryRun: Bool) {
         guard insertPending else { return }
         insertPending = false
-        answerNote = !ok ? "Insert did not run" : dryRun ? "Dry run: planned, nothing typed" : "Inserted"
+        answerNote = !ok ? "未执行插入" : dryRun ? "预演已完成，未输入任何内容" : "已插入"
     }
 
     /// Task ids of this session already in memory (ids restart per brain session).
@@ -1221,6 +1266,11 @@ final class AppState: ObservableObject {
     // MARK: - Task bookkeeping
 
     func taskUpdated(_ t: TaskUpdated) {
+        if t.state == "active", t.startedByUser, answerIsProblem {
+            answer = nil
+            answerNote = nil
+            answerIsProblem = false
+        }
         TaskBook.update(t, session: brainSession, mode: effectiveMode.rawValue, in: &tasks)
         // Task ids restart with each brain session; this set is cleared on connect.
         if MemoryPolicy.remembers(t, memoryOn: companion.memoryEnabled, firstRun: forcedMode != nil),
@@ -1233,6 +1283,17 @@ final class AppState: ObservableObject {
 
     func commandDone(_ c: WireCommand, _ out: ExecOutcome) {
         var s = Step(id: c.cmd_id, line: c.line, text: Step.words(for: c.line), status: out.ok ? .done : .failed, ok: out.ok, via: out.via)
+        if !out.ok {
+            s.text = out.error == "stale_target" ? "目标区域发生变化，未执行" : "操作未成功"
+        }
+        if let action = NetEaseAction(rawValue: c.line) {
+            s.text = action.summary(verified: out.ok)
+        }
+        if case .open(let name)? = CommandParser.parse(c.line)?.command {
+            if !out.ok { s.text = out.error == "app_window_unverified" ? "未确认窗口：\(name)" : "未能打开 \(name)" }
+            else if c.mode == InputMode.dryRun.rawValue { s.text = "预演打开 \(name)" }
+            else if c.cn_app_open == "background" { s.text = "已在后台打开 \(name)" }
+        }
         if let w = confirmStarted.removeValue(forKey: c.cmd_id) { s.waitedMs = Date().timeIntervalSince(w) * 1000 }
         TaskBook.record(s, session: brainSession, in: &tasks)
     }
@@ -1250,28 +1311,34 @@ final class AppState: ObservableObject {
 }
 
 extension Step {
-    /// Plain words for a command line ("click 712 116" -> "Clicked").
+    /// Old history rows stored success wording even for rejected clicks.
+    var displayText: String {
+        if !ok && (text == "已点击" || text == "已双击") { return "点击未成功" }
+        return text
+    }
+
+    /// Plain words for a command line ("click 712 116" -> "已点击").
     static func words(for line: String) -> String {
         guard let c = CommandParser.parse(line)?.command else { return line }
         switch c {
-        case .type(let t): return "Typed \"\(t)\""
-        case .click: return "Clicked"
-        case .double: return "Double-clicked"
-        case .press(let k): return "Pressed \(k.joined(separator: "+"))"
-        case .scroll: return "Scrolled"
-        case .drag: return "Dragged"
-        case .move: return "Moved"
-        case .wait(let ms): return "Waited \(ms) ms"
-        case .say(let t): return "Said \"\(t)\""
-        case .done(let t): return t.isEmpty ? "Done" : t
-        case .inspect: return "Looked closer"
-        case .pressElement: return "Pressed"
-        case .typeElement(_, let t): return "Typed \"\(t)\""
-        case .focusElement: return "Focused"
-        case .open(let name): return "Opened \(name)"
-        case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "Pointed" : "Pointed at \"\(l)\""
+        case .type(let t): return "已输入“\(t)”"
+        case .click: return "已点击"
+        case .double: return "已双击"
+        case .press(let k): return "已按下 \(k.joined(separator: "+"))"
+        case .scroll: return "已滚动"
+        case .drag: return "已拖动"
+        case .move: return "已移动"
+        case .wait(let ms): return "已等待 \(ms) 毫秒"
+        case .say(let t): return "已朗读“\(t)”"
+        case .done(let t): return t.isEmpty ? "已完成" : t
+        case .inspect: return "已放大查看"
+        case .pressElement: return "已按下"
+        case .typeElement(_, let t): return "已输入“\(t)”"
+        case .focusElement: return "已聚焦"
+        case .open(let name): return "已打开 \(name)"
+        case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "已指向" : "已指向“\(l)”"
         case .draw(let d): return DrawWords.done(d)
-        case .clearInk: return "Cleared the drawings"
+        case .clearInk: return "已清除绘制内容"
         default: return line
         }
     }

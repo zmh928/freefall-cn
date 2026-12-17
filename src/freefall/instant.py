@@ -1,4 +1,4 @@
-"""Instant commands: a small English grammar matched before any model call.
+"""Instant commands: an exact English and Chinese phrase set matched before any model call.
 
     open <app or folder>       -> open "<name>"
     scroll up|down [N]         -> scroll X Y 0 DY   (N notches of 3 lines, default 3)
@@ -12,6 +12,7 @@
                                   (ctrl+f, alt+left, alt+right, ctrl+r, ctrl+t, ctrl+z off macOS)
                                   all but undo only in a known browser (is_browser)
     press <key chord>          -> press <chord>
+    Chinese: 向下滚动, 下一个标签页, 放大, 打开 <app>, 再来一次
     click | double click | right click   -> at the pointer
     type <text>                -> type "<text>"
     again | a little more      -> within 15 s of a scroll: the same scroll
@@ -209,7 +210,7 @@ def match(
     request = _POLITE.sub("", text.strip())
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
-    if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
+    if match_open := re.fullmatch(r"(?:open|打开)\s+(.+)", request, re.I):
         rest = match_open[1]
         quoted = _quoted(rest)
         if quoted is not None or not any(c.isspace() for c in rest):
@@ -273,7 +274,7 @@ def match(
             return None
         return Intent("type", text=body)
 
-    if verb == "open" and rest:
+    if verb in {"open", "打开"} and rest:
         name = re.sub(r"^(the|my)\s+", "", rest, flags=re.I).strip()
         name = re.sub(r"\s(app|application)$", "", name, flags=re.I).strip()
         name = re.sub(r"\sfolder$", "", name, flags=re.I).strip()
@@ -288,6 +289,12 @@ def match(
         ):
             return None
         return Intent("open", text=name)
+
+    # Exact Chinese UI examples; longer requests still go to the model.
+    if low == "向下滚动":
+        return Intent("scroll", dy=DEFAULT_NOTCHES * NOTCH_PX)
+    if low == "向上滚动":
+        return Intent("scroll", dy=-DEFAULT_NOTCHES * NOTCH_PX)
 
     m = _SCROLL.match(low)
     if m:
@@ -316,19 +323,31 @@ def match(
     if m:
         return Intent("scroll", pages=1.0 if m.group(1) == "down" else -1.0)
 
-    if _ANOTHER_PAGE.match(low):
+    if low == "再来一次" or _ANOTHER_PAGE.match(low):
         if last_scroll is not None and now is not None:
             t, dx, dy = last_scroll
             if 0 <= now - t <= REPEAT_WINDOW_S and (dx or dy):
                 return Intent("repeat", dx=dx, dy=dy)
-        if low.startswith("another") and "page" not in low and "screen" not in low:
+        if low == "再来一次" or (low.startswith("another") and "page" not in low and "screen" not in low):
             return None  # a bare "another" means nothing without a scroll just before
         return Intent("scroll", pages=1.0)
+
+    if low == "下一个标签页":
+        return Intent("press", keys=("control", "tab"))
+    if low == "上一个标签页":
+        return Intent("press", keys=("control", "shift", "tab"))
 
     m = _TAB.match(low)
     if m:
         keys = ("control", "tab") if m.group(1) == "next" else ("control", "shift", "tab")
         return Intent("press", keys=keys)
+
+    if low == "放大":
+        shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"
+        return Intent("press", keys=(shortcut, "="))
+    if low == "缩小":
+        shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"
+        return Intent("press", keys=(shortcut, "-"))
 
     m = _ZOOM.match(low)
     if m:

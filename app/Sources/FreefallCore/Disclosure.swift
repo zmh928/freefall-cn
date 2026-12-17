@@ -43,10 +43,11 @@ public enum Disclosure {
 
     /// The planner's recipient as people read it: "OpenAI", or for a router
     /// that passes the request on, "OpenRouter (Google model)".
-    public static func plannerName(provider: String, model: String?) -> String? {
+    public static func plannerName(provider: String, model: String?, custom: CustomModel? = nil) -> String? {
+        if provider == CustomModel.providerName { return custom?.recipient ?? "自定义接口（未配置）" }
         guard let company = company(vendor: BrainLaunch.provider(named: provider).vendor) else { return nil }
         guard let model, let routed = modelCompany(model), routed != company else { return company }
-        return "\(company) (\(routed) model)"
+        return "\(company)（\(routed) 模型）"
     }
 
     /// Who receives data while Freefall runs: the planner's company (with the
@@ -60,10 +61,10 @@ public enum Disclosure {
     /// goes to the Live model's company and it is not named. OpenAI stays
     /// named with its key saved: the safety check still uses it.
     public static func recipients(provider: String, model: String? = nil, liveProvider: String?, openAIKey: Bool,
-                                  localBaseURL: String? = nil, voiceLocal: Bool = false) -> [String] {
+                                  localBaseURL: String? = nil, voiceLocal: Bool = false, custom: CustomModel? = nil) -> [String] {
         var out: [String] = []
         func add(_ name: String?) { if let name, !out.contains(name) { out.append(name) } }
-        add(plannerName(provider: provider, model: model))
+        add(plannerName(provider: provider, model: model, custom: custom))
         if BrainLaunch.provider(named: provider).vendor == "ollama" { add(localServer(baseURL: localBaseURL)) }
         if !voiceLocal, let live = liveProvider, let vendor = live.split(separator: ":").first {
             add(company(vendor: String(vendor)))
@@ -85,8 +86,8 @@ public enum Disclosure {
     /// server at gpu-box.lan"); nil for the default or a loopback address.
     public static func localServer(baseURL: String?) -> String? {
         guard let raw = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        guard let host = URL(string: raw)?.host, !host.isEmpty else { return "the Ollama server at \(raw)" }
-        return isLoopback(host: host) ? nil : "the Ollama server at \(host)"
+        guard let host = URL(string: raw)?.host, !host.isEmpty else { return "Ollama 服务器 \(raw)" }
+        return isLoopback(host: host) ? nil : "Ollama 服务器 \(host)"
     }
 
     /// The Ollama base URL the brain the app starts will use: the
@@ -125,46 +126,54 @@ public enum Disclosure {
         switch names.count {
         case 0: return ""
         case 1: return names[0]
-        default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        default: return names.joined(separator: "、")
         }
     }
 
     /// The first-run screen, shown once before any frame is sent. With
     /// `voiceLocal`, speech becomes text on this Mac and the voice is not sent.
     /// With memory on (the default) it also says what memory sends.
-    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false) -> String {
+    public static func firstRun(recipients: [String], voiceLocal: Bool = false, memoryOn: Bool = false,
+                                custom: CustomModel? = nil) -> String {
+        if let custom {
+            let others = recipients.filter { $0 != custom.recipient }
+            var text = "屏幕、应用文字和任务内容会发送给\(custom.recipient)，该服务可能继续转发数据。"
+            if !others.isEmpty { text += "其他功能的数据接收方：\(list(others))。" }
+            text += voiceLocal ? "语音保留在本机。" : "语音服务单独配置。"
+            return memoryOn ? text + " " + memorySent : text
+        }
         guard !recipients.isEmpty else {
-            let base = "Freefall reads your screen, your voice and the text of the app you are using on this Mac only, while it is running."
+            let base = "Freefall 运行期间仅在本机读取屏幕、语音和当前应用中的文字。"
             return memoryOn ? base + " " + memoryLocal : base
         }
         let base = voiceLocal
-            ? "Freefall sends your screen and the text of the app you are using to \(list(recipients)), while it is running. Your voice stays on this Mac."
-            : "Freefall sends your screen, your voice and the text of the app you are using to \(list(recipients)), while it is running."
+            ? "Freefall 运行期间会将屏幕和当前应用中的文字发送给 \(list(recipients))，语音则保留在本机。"
+            : "Freefall 运行期间会将屏幕、语音和当前应用中的文字发送给 \(list(recipients))。"
         return memoryOn ? base + " " + memorySent : base
     }
 
-    static let voiceStays = "; your voice stays on this Mac"
+    static let voiceStays = "；语音保留在本机。"
 
     /// Who receives per-app notes: the planner only (they go into its prompt),
     /// named as in `recipients`; for the Local model, its server when that is
     /// not on this Mac. nil: they stay on this Mac.
-    public static func notesRecipient(provider: String, model: String?, localBaseURL: String?) -> String? {
+    public static func notesRecipient(provider: String, model: String?, localBaseURL: String?, custom: CustomModel? = nil) -> String? {
         if BrainLaunch.provider(named: provider).vendor == "ollama" { return localServer(baseURL: localBaseURL) }
-        return plannerName(provider: provider, model: model)
+        return plannerName(provider: provider, model: model, custom: custom)
     }
 
     /// Per-app notes (Settings > Privacy), in "What leaves your Mac" and the notes section.
     public static func appNotesLine(recipient: String?) -> String {
         guard let recipient else {
-            return "Notes for one app stay on this Mac: the model you picked runs here."
+            return "单个应用的备注仅保存在本机：你选择的模型也在本机运行。"
         }
-        return "Notes for one app go to \(recipient) with requests while that app is the one Freefall works in or the one in front."
+        return "只有 Freefall 正在操作该应用或该应用位于最前方时，单个应用的备注才会随请求发送给 \(recipient)。"
     }
 
     /// Memory (Settings > Privacy), when the model is remote.
-    public static let memorySent = "Memory is on: your requests also carry a short list of your recent tasks and stated preferences, kept only on this Mac in ~/.freefall."
+    public static let memorySent = "记忆已开启：请求还会附带最近任务和明确表达偏好的简短摘要。摘要仅保存在本机 ~/.freefall。"
     /// Memory with a model on this Mac: nothing leaves it.
-    public static let memoryLocal = "Memory is on: your recent tasks and stated preferences stay on this Mac in ~/.freefall."
+    public static let memoryLocal = "记忆已开启：最近任务和明确表达的偏好保存在本机 ~/.freefall。"
 
     /// The first-run screen for the current setup. The Live model's company
     /// is named only while Live is on: with Live off nothing goes to it, so
@@ -219,11 +228,11 @@ public enum Disclosure {
 
     /// The extra line when the disclosure is shown again: who is new.
     public static func newRecipientsLine(_ new: [String]) -> String? {
-        new.isEmpty ? nil : "New since you last agreed: \(list(new))."
+        new.isEmpty ? nil : "自上次确认后，数据接收方有变更：\(list(new))。"
     }
 
     /// The line under it, next to the Private mode link.
-    public static let privateModeHint = "Private mode sends only the windows of one app you pick."
+    public static let privateModeHint = "隐私模式只会发送你所选应用的窗口。"
 
     /// The menu-bar line. While Freefall works on something (a task, push to
     /// talk, Live): "Screen → OpenAI", "Safari → OpenAI, Google". While idle
@@ -231,31 +240,31 @@ public enum Disclosure {
     /// OpenAI when you ask".
     public static func menuBarTitle(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool = true) -> String {
         let app = targetApp.flatMap { $0.isEmpty ? nil : $0 }
-        if capture == .app && app == nil { return "Private: no app picked" }
-        if recipients.isEmpty { return "Stays on this Mac" }
-        guard active else { return "Shared with \(list(recipients)) when you ask" }
-        return "\(capture == .screen ? "Screen" : app ?? "") → \(recipients.joined(separator: ", "))"
+        if capture == .app && app == nil { return "隐私模式：尚未选择应用" }
+        if recipients.isEmpty { return "保留在本机" }
+        guard active else { return "仅在你发出请求时共享给 \(list(recipients))" }
+        return "\(capture == .screen ? "屏幕" : app ?? "") → \(recipients.joined(separator: "、"))"
     }
 
     /// The indicator sentence (tooltip, popover, Settings): what is sent, and
     /// to whom; while idle, that it is shared only when you ask.
     public static func indicator(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool = true,
-                                 voiceLocal: Bool = false) -> String {
+                                 voiceLocal: Bool = false, custom: CustomModel? = nil) -> String {
         let stays = voiceLocal ? voiceStays : ""
         switch capture {
         case .screen:
-            if recipients.isEmpty { return "Your screen, voice and app text stay on this Mac" }
-            if voiceLocal {
-                return active ? "Sending your screen and app text to \(list(recipients))\(stays)"
-                    : "Shared with \(list(recipients)) when you ask: your screen and app text\(stays)"
+            if recipients.isEmpty { return "屏幕、语音和应用文字均保留在本机" }
+            if voiceLocal || custom != nil {
+                return active ? "正在将屏幕和应用文字发送给 \(list(recipients))\(stays)"
+                    : "仅在你发出请求时共享屏幕和应用文字给 \(list(recipients))\(stays)"
             }
-            return active ? "Sending your screen, voice and app text to \(list(recipients))"
-                : "Shared with \(list(recipients)) when you ask: your screen, voice and app text"
+            return active ? "正在将屏幕、语音和应用文字发送给 \(list(recipients))"
+                : "仅在你发出请求时共享屏幕、语音和应用文字给 \(list(recipients))"
         case .app:
-            guard let app = targetApp, !app.isEmpty else { return "Private mode: pick an app to share in Settings" }
-            if recipients.isEmpty { return "Private: only \(app), and it stays on this Mac" }
-            return active ? "Private: sending only \(app) to \(list(recipients))\(stays)"
-                : "Private: \(app) only, shared with \(list(recipients)) when you ask\(stays)"
+            guard let app = targetApp, !app.isEmpty else { return "隐私模式：请在设置中选择要共享的应用" }
+            if recipients.isEmpty { return "隐私模式：仅共享 \(app)，数据保留在本机" }
+            return active ? "隐私模式：正在仅向 \(list(recipients)) 发送 \(app) 的内容\(stays)"
+                : "隐私模式：仅在你发出请求时共享 \(app) 的内容给 \(list(recipients))\(stays)"
         }
     }
 }

@@ -1,5 +1,6 @@
 """Per-run bridge from the streaming planner to an acknowledging client."""
 
+import asyncio
 import base64
 import math
 import uuid
@@ -15,12 +16,17 @@ from ..clock import ActionTiming
 from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
 from ..elements import _clean_text
 from ..platforms import resolve_platform
+from ..providers.custom_errors import RelayError
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
+from . import zh_app_open
+from .task_verifier import TaskVerifier, has_pending_claim
 
 
 def target(cmd, frame):
+    if isinstance(cmd, zh_app_open.PlayMenu):
+        return None  # native menu action, no screen position
     if cmd.verb in ELEMENT_REF_VERBS:
         el = cmd.args["element"]
         return dict(x=el["x"] + el["w"] // 2, y=el["y"] + el["h"] // 2, display=frame.meta.get("display", 0))
@@ -252,6 +258,7 @@ class WireSink(Executor):
         # Set when a scripted planner drives this sink: its lines never leave dry-run.
         self.scripted = scripted
         self.clipboard_said = False
+        self.cn_intent = None  # one negotiated, user-initiated instant batch
         # The brain's stop check (SessionBrain sets it): asked again after the
         # last await before a line is posted.
         self.stopping = lambda: False
@@ -286,6 +293,28 @@ class WireSink(Executor):
             frame_seq=frame.seq,
             mode=s.mode,
         )
+        if self.cn_intent:
+            intent = self.cn_intent
+            if intent.music and (s.mode != "drive" or zh_app_open.PLAY_CAPABILITY not in s.capabilities):
+                return ExecResult(cmd, error="music_target_changed")
+            if isinstance(intent, zh_app_open.MusicControl):
+                if (
+                    not isinstance(cmd, zh_app_open.PlayMenu)
+                    or cmd.raw != intent.text
+                    or zh_app_open.CONTROL_CAPABILITY not in s.capabilities
+                ):
+                    return ExecResult(cmd, error="invalid_launch_sequence")
+                self.cn_intent = None
+            elif cmd.verb == "open" and cmd.args["text"] == intent.text:
+                item["cn_app_open"] = intent.presentation
+                if not intent.music:
+                    self.cn_intent = None
+            elif intent.music and isinstance(cmd, zh_app_open.PlayMenu) and cmd.raw == zh_app_open.PLAY_LINE:
+                self.cn_intent = None
+            else:
+                return ExecResult(cmd, error="invalid_launch_sequence")
+        elif isinstance(cmd, zh_app_open.PlayMenu):
+            return ExecResult(cmd, error="invalid_launch_sequence")
         if point := target(cmd, frame):
             item["target"] = point
         if cmd.verb == "copy":
@@ -295,7 +324,7 @@ class WireSink(Executor):
             if image is None:
                 return ExecResult(cmd, error="bad_command: nothing to copy in that region")
             item["image"] = image
-        if cmd.verb in ELEMENT_REF_VERBS:
+        if cmd.verb in ELEMENT_REF_VERBS and not isinstance(cmd, zh_app_open.PlayMenu):
             if cmd.args.get("table") is None:
                 return ExecResult(cmd, error="no element table")
             # The client resolves #N in this table and re-reads the element.
@@ -317,6 +346,13 @@ class WireSink(Executor):
         reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
         if not reply or reply.get("ok") is not True:
             return ExecResult(cmd, error=(reply or {}).get("error") or "no acknowledgement")
+        if isinstance(cmd, zh_app_open.PlayMenu):
+            observed = reply.get("observed")
+            if not isinstance(observed, dict) or observed.get("playback") != cmd.expected:
+                return ExecResult(
+                    cmd, error="music_pause_unverified" if cmd.expected == "paused" else "music_unverified"
+                )
+            s.cn_music_receipt = (s.serial, s.clock.now())
         if cmd.verb in MUTATING:
             acked = s.clock.now()
             s.acted.append((acked, cmd.verb, cmd.raw))
@@ -395,6 +431,9 @@ def client_to_session(at, frame):
 
 class SessionBrain(Brain):
     recording: Recording | None = None
+    verifier: TaskVerifier | None = None  # optional, scoped to one user task
+    cn_relay_notice = None
+    _relay_retried = False
     _recoveries = 0
     stops_on_refused_line = False  # _dispatch below stops or recovers on each line
 
@@ -501,6 +540,19 @@ class SessionBrain(Brain):
             return  # past this turn's mouse-drawing limit: no command id, the run goes on next turn
         if self.refuses_long_type(cmd, timing, assessment):
             return  # too long for Windows Drive: no command id, the model splits it next turn
+        if self.verifier and not self._releasing and await self.verifier.block(self, cmd):
+            self._not_run(cmd)
+            timing.extra["skipped"] = "task verifier"
+            if assessment:
+                assessment.cancel()
+            return
+        if self.verifier and self.verifier.candidate(cmd, frame):
+            # Never send a provisional `done` as an executed desktop step.
+            # Only the ordinary completion path below can finish this task.
+            if assessment:
+                assessment.cancel()
+            self._done_summary = cmd.args["text"] or "done"
+            return
         if not s.local:
             self.executor.held.keys = list(s.state.get("held", []))
         s.serial += 1
@@ -543,6 +595,12 @@ class SessionBrain(Brain):
             self._refused_turn = True
             self.interrupt("command rejected")
             if error == "stale_target":
+                if getattr(self.cfg, "observe_after_open", False):
+                    self.feedback.append(
+                        "The target changed before input was posted; nothing was clicked. Check the new screen. "
+                        "Do not draw over the target or keep clicking near the same coordinates. Use a stable visible "
+                        "control or a verified app shortcut only if the right app has focus; otherwise say what blocked you."
+                    )
                 if not await s.ring.wait_for(lambda f: f.seq > frame.seq, 5):
                     self.killswitch.trigger("no fresh frame")
             elif (hint := recoverable(error, s.mode)) and self._recoveries < MAX_RECOVERIES:
@@ -556,6 +614,8 @@ class SessionBrain(Brain):
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
             self._recoveries = 0
+            if self.verifier and timing.extra.get("verdict") in ("allow", "confirm"):
+                self.verifier.acted(cmd, timing, frame, self._last_posted_client_t)
             if self.recording is not None and timing.extra.get("verdict") in ("allow", "confirm"):
                 hit = None
                 if cmd.verb in COORD_VERBS:
@@ -618,12 +678,61 @@ class SessionBrain(Brain):
                 t.extra["reported"] = (t.app_response_t, t.feedback_t)
 
     async def _turn(self, turn):
-        result = await super()._turn(turn)
+        if self.verifier and self.verifier.active:
+            await self.verifier.observe(self)
+            if self._stopping():
+                return 0, True
+        try:
+            result = await super()._turn(turn)
+        except RelayError as exc:
+            # Only allow the next ordinary planner round, never replay a
+            # command stream or a task. Use the latest frame, existing turns,
+            # confirmations, repeat guard, stop checks and whole-task deadline.
+            timing = getattr(self.provider, "timing", None)
+            if (
+                exc.retryable
+                and not self._relay_retried
+                and self.cfg.observe_after_open
+                and self.executor.s.live is None
+                and self._model_failed
+                and not self._refused_turn
+                and not self._stopping()
+                and turn < self.cfg.max_turns
+                and timing is not None
+                and timing.first_token_at is None
+                and not self._turn_verbs
+                and not self.gate.held
+                and not self.gate.reported_held()
+                and not self.executor.held.keys
+                and not self.executor.held.button
+            ):
+                self._relay_retried = True
+                self._model_failed = False
+                self.feedback.append(
+                    "本轮模型服务临时出错，没有收到新操作。请查看当前画面和已确认的操作，不要重复已完成的步骤。"
+                )
+                await asyncio.sleep(0.6)
+                return 0, self._stopping()
+            self.cn_relay_notice = str(exc)
+            if self._relay_retried:
+                self.cn_relay_notice += "本次任务已自动重试过一次。"
+            if self.timings or (timing and timing.first_token_at is not None):
+                self.cn_relay_notice += "请先核对已执行的步骤。"
+            raise
         await self.report_updates()
         return result
 
+    async def _verify_done(self, summary):
+        if has_pending_claim(self.verifier):
+            proof = await self.verifier.verify(self, summary)
+            if proof != 1.0:
+                return proof
+        return await super()._verify_done(summary)
+
     async def run(self, task):
         result = await super().run(task)
+        if self.verifier:
+            self.verifier.finalize(result, self.executor.s)
         await self.report_updates()
         return result
 
@@ -633,6 +742,7 @@ class SessionBrain(Brain):
             raise ValueError("need a frame and at least one command")
         table = self.elements.for_frame(frame.width, frame.height) if self.elements else None
         commands = [parse_line(line, width=frame.width, height=frame.height, elements=table) for line in lines]
+        zh_app_open.resolve_menu(getattr(self.executor, "cn_intent", None), lines, commands)
         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
             raise ValueError("invalid command batch")
         self.task = "Direct commands"

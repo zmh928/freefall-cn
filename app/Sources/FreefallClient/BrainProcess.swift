@@ -22,6 +22,7 @@ public final class BrainProcess {
     /// The command of the brain this object started last (nil before the first start).
     public private(set) var lastCommand: BrainLaunch.Command?
     private(set) var keysPrint: Int?
+    private var activeCustom: CustomModel?
     private var stdinPipe: Pipe?
     /// The owner token of the brain this object started, and where it
     /// listens (public #958). Behind a lock: start() runs on `queue` and can
@@ -120,7 +121,7 @@ public final class BrainProcess {
     /// a brain this object starts or already owns. Calls `done` on the main queue.
     /// `arguments`: extra `serve` flags (voice settings); a change restarts our child too.
     public func ensure(brainURL: String, providerSpec: String, arguments: [String] = [],
-                       keys: @escaping () -> [String: String], done: @escaping (Outcome) -> Void) {
+                       custom: CustomModel? = nil, keys: @escaping () -> [String: String], done: @escaping (Outcome) -> Void) {
         guard let ep = BrainLaunch.localEndpoint(brainURL) else {
             DispatchQueue.main.async { done(.alreadyRunning) }  // remote brain: not ours to start
             return
@@ -130,7 +131,9 @@ public final class BrainProcess {
             if running {
                 let k = keys()
                 current = k
-                if spec != providerSpec || args != arguments || keysPrint != BrainLaunch.fingerprint(k) { stopNow() }
+                if spec != providerSpec || args != arguments || custom != activeCustom || keysPrint != BrainLaunch.fingerprint(k) {
+                    stopNow()
+                }
             }
             if Self.listening(host: ep.host, port: ep.port) {
                 let mine = running
@@ -138,13 +141,16 @@ public final class BrainProcess {
                 return
             }
             let outcome = start(host: ep.host, port: ep.port, providerSpec: providerSpec, arguments: arguments,
-                                keys: current ?? keys())
+                                custom: custom, keys: current ?? keys())
             DispatchQueue.main.async { done(outcome) }
         }
     }
 
     func start(host: String, port: Int, providerSpec: String, arguments: [String] = [],
-               keys: [String: String]) -> Outcome {
+               custom: CustomModel? = nil, keys: [String: String]) -> Outcome {
+        if let custom, keys[custom.account]?.isEmpty != false {
+            return .failed("无法从钥匙串读取自定义模型密钥，请在“设置 > 模型”中重新保存。")
+        }
         let cmd: BrainLaunch.Command
         do {
             cmd = try BrainLaunch.command(
@@ -159,7 +165,7 @@ public final class BrainProcess {
         p.executableURL = URL(fileURLWithPath: cmd.executable)
         p.arguments = cmd.arguments
         let token = BrainLaunch.newOwnerToken()
-        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys, ownerToken: token)
+        p.environment = BrainLaunch.childEnvironment(base: baseEnvironment, keys: keys, custom: custom, ownerToken: token)
         let log = logURL
         // Owner-only log (0600): it never holds keys, but it holds what the brain said.
         FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
@@ -172,10 +178,11 @@ public final class BrainProcess {
         do {
             try p.run()
         } catch {
-            return .failed("Could not start the brain (\(cmd.executable)): \(error.localizedDescription)")
+            return .failed("无法启动脑端服务（\(cmd.executable)）：\(error.localizedDescription)")
         }
         process = p
         setOwner((token, host, port))
+        activeCustom = custom
         spec = providerSpec
         args = arguments
         keysPrint = BrainLaunch.fingerprint(keys)
@@ -216,8 +223,17 @@ public final class BrainProcess {
         process = nil
         setOwner(nil)
         spec = nil
+        activeCustom = nil
         args = []
         keysPrint = nil
+    }
+
+    /// Queue stops in the same order as ensure() when settings change rapidly.
+    public func stopThen(_ done: @escaping () -> Void) {
+        queue.async { [self] in
+            stopNow()
+            DispatchQueue.main.async { done() }
+        }
     }
 
     /// Stop the brain we started (no-op for a brain someone else runs).

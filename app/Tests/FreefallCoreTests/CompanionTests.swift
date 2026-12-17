@@ -65,12 +65,12 @@ import Testing
             #expect(c?.message.contains("macOS") == true, "\(combo)")
             #expect(!ShortcutRules.allowed(s))
         }
-        #expect(ShortcutRules.conflict(Shortcut("cmd+space")!)?.message == "⌘Space is used by macOS for Spotlight.")
+        #expect(ShortcutRules.conflict(Shortcut("cmd+space")!)?.message == "⌘Space 已被 macOS 用于“聚焦搜索”。")
     }
 
     @Test func escapeAndPlainKeysAreRefused() {
         #expect(ShortcutRules.conflict(Shortcut("escape")!)?.blocking == true)
-        #expect(ShortcutRules.conflict(Shortcut("control+escape")!)?.message.contains("Esc twice") == true)
+        #expect(ShortcutRules.conflict(Shortcut("control+escape")!)?.message.contains("连续按两次") == true)
         #expect(ShortcutRules.conflict(Shortcut("k")!)?.blocking == true)
         #expect(ShortcutRules.conflict(Shortcut("shift+k")!)?.blocking == true)
         #expect(ShortcutRules.allowed(Shortcut(keyCode: 105, modifiers: [])))  // F13: function keys need no modifier
@@ -79,14 +79,14 @@ import Testing
 
     @Test func talkAndStopMustDiffer() {
         let k = Shortcut("option+cmd+k")!
-        #expect(ShortcutRules.conflict(k, other: k)?.message == "Talk and stop need different shortcuts.")
+        #expect(ShortcutRules.conflict(k, other: k)?.message == "说话和停止操作必须使用不同的快捷键。")
         #expect(ShortcutRules.allowed(k, other: Shortcut.defaultTalk))
     }
 
     @Test func theDefaultIsKeptWithAWarning() {
         let c = ShortcutRules.conflict(.defaultTalk)
         #expect(c?.blocking == false)
-        #expect(c?.message.contains("input source") == true)
+        #expect(c?.message.contains("键盘输入源") == true)
         #expect(ShortcutRules.allowed(.defaultTalk))
         #expect(ShortcutRules.conflict(Shortcut("control+option+cmd+.")!) == nil)
     }
@@ -99,8 +99,8 @@ import Testing
         #expect(Shortcut("a+b") == nil)  // two keys
         #expect(Shortcut.modifiers(fromFlags: 0x0004_0000 | 0x0010_0000) == [.control, .cmd])
         #expect(Shortcut(keyCode: 200, modifiers: [.cmd]).display == "⌘Key 200")
-        #expect(Shortcut.defaultTalk.words == "Control and Space")
-        #expect(Shortcut("cmd+option+k")!.words == "Option, Command and K")
+        #expect(Shortcut.defaultTalk.words == "Control 键和空格键")
+        #expect(Shortcut("cmd+option+k")!.words == "Option 键、Command 键和K")
     }
 
     // MARK: Memory policy: only tasks the user started
@@ -129,9 +129,9 @@ import Testing
         #expect(MicrophoneChoice.resolve(uid: nil, in: devices) == nil)
         #expect(MicrophoneChoice.resolve(uid: "USB-1", in: devices)?.id == 77)
         #expect(MicrophoneChoice.resolve(uid: "gone", in: devices) == nil)
-        #expect(MicrophoneChoice.label(uid: nil, in: devices) == "System default")
+        #expect(MicrophoneChoice.label(uid: nil, in: devices) == "系统默认")
         #expect(MicrophoneChoice.label(uid: "USB-1", in: devices) == "Studio Mic")
-        #expect(MicrophoneChoice.label(uid: "gone", in: devices).contains("system default"))
+        #expect(MicrophoneChoice.label(uid: "gone", in: devices).contains("系统默认设备"))
     }
 
     // MARK: Answer text

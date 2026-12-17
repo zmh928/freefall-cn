@@ -31,6 +31,17 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
         }
     }
 
+    /// The name shown in the Chinese app interface.
+    public var localizedName: String {
+        switch self {
+        case .agent: return "AI 助手"
+        case .share: return "数据共享"
+        case .permissions: return "权限"
+        case .voice: return "语音"
+        case .practice: return "练习"
+        }
+    }
+
     /// The tab this page belongs to; the practice page has none.
     public var tab: OnboardingTab? {
         switch self {
@@ -73,6 +84,14 @@ public enum OnboardingTab: Int, CaseIterable, Sendable {
         }
     }
 
+    public var localizedName: String {
+        switch self {
+        case .agent: return "AI 助手"
+        case .permissions: return "权限"
+        case .voice: return "语音"
+        }
+    }
+
     public var number: Int { rawValue + 1 }
 }
 
@@ -102,10 +121,16 @@ public struct OnboardingFlow: Equatable, Sendable {
 
     public static let tabCount = OnboardingTab.allCases.count
 
-    /// "Step 2 of 3", or "Practice" after the three steps.
+    /// Stable English wording used by the state model.
     public var position: String {
         guard let tab = step.tab else { return "Practice, optional" }
         return "Step \(tab.number) of \(Self.tabCount)"
+    }
+
+    /// The position shown in the Chinese app interface.
+    public var localizedPosition: String {
+        guard let tab = step.tab else { return "练习（可选）" }
+        return "第 \(tab.number) 步，共 \(Self.tabCount) 步"
     }
 
     public var canGoBack: Bool { step != .agent && !finished }

@@ -80,19 +80,35 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         modifiers.sorted().map(\.symbol).joined() + Self.keyName(keyCode)
     }
 
-    /// For VoiceOver: "Control and Space", "Option, Command and K".
+    /// Spoken labels for VoiceOver; the compact symbols remain unchanged.
     public var words: String {
         let mods = modifiers.sorted().map { m -> String in
             switch m {
-            case .control: return "Control"
-            case .option: return "Option"
-            case .shift: return "Shift"
-            case .cmd: return "Command"
+            case .control: return "Control 键"
+            case .option: return "Option 键"
+            case .shift: return "Shift 键"
+            case .cmd: return "Command 键"
             }
         }
-        let parts = mods + [Self.keyName(keyCode)]
+        let parts = mods + [Self.spokenKeyName(keyCode)]
         if parts.count == 1 { return parts[0] }
-        return parts.dropLast().joined(separator: ", ") + " and " + parts.last!
+        return parts.dropLast().joined(separator: "、") + "和" + parts.last!
+    }
+
+    static func spokenKeyName(_ code: UInt16) -> String {
+        switch keyName(code) {
+        case "Space": return "空格键"
+        case "Return": return "回车键"
+        case "Tab": return "Tab 键"
+        case "Delete": return "删除键"
+        case "Fwd Delete": return "向前删除键"
+        case "Home": return "Home 键"
+        case "End": return "End 键"
+        case "Page Up": return "上一页键"
+        case "Page Down": return "下一页键"
+        case "Esc": return "Esc 键"
+        default: return keyName(code)
+        }
     }
 
     static let named: [UInt16: String] = [
@@ -170,12 +186,12 @@ public enum SystemShortcuts {
 
     /// Shown in the popover on the launch where a saved ⌃Space was changed.
     public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk) -> String {
-        "Your talk shortcut is now \(new.display). macOS uses \(old.display) to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts."
+        "语音快捷键已改为 \(new.display)。macOS 正在使用 \(old.display) 切换键盘输入法。可前往“设置 > 快捷键”更改。"
     }
 
     /// Shown in Settings > Shortcuts and the popover when the chosen shortcut is one macOS holds.
     public static func note(_ s: Shortcut) -> String {
-        "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(fallbackTalk.display)."
+        "\(s.display) 也被这台 Mac 用于切换键盘输入法。请改用其他快捷键，例如 \(fallbackTalk.display)。"
     }
 }
 
@@ -223,44 +239,44 @@ public enum ShortcutRules {
 
     /// Common macOS system and app shortcuts (US layout key codes).
     static let known: [Known] = [
-        Known(combo: "cmd+space", name: "Spotlight"),
-        Known(combo: "option+cmd+space", name: "Finder search"),
-        Known(combo: "control+cmd+space", name: "Emoji & Symbols"),
-        Known(combo: "cmd+tab", name: "the app switcher"),
-        Known(combo: "shift+cmd+tab", name: "the app switcher"),
-        Known(combo: "cmd+`", name: "switching windows"),
-        Known(combo: "cmd+q", name: "Quit"),
-        Known(combo: "shift+cmd+q", name: "Log Out"),
-        Known(combo: "control+cmd+q", name: "Lock Screen"),
-        Known(combo: "option+cmd+escape", name: "Force Quit"),
-        Known(combo: "cmd+w", name: "Close Window"),
-        Known(combo: "cmd+h", name: "Hide"),
-        Known(combo: "option+cmd+h", name: "Hide Others"),
-        Known(combo: "cmd+m", name: "Minimize"),
-        Known(combo: "cmd+,", name: "Settings in every app"),
-        Known(combo: "control+cmd+f", name: "Full Screen"),
-        Known(combo: "cmd+c", name: "Copy"),
-        Known(combo: "cmd+v", name: "Paste"),
-        Known(combo: "cmd+x", name: "Cut"),
-        Known(combo: "cmd+z", name: "Undo"),
-        Known(combo: "shift+cmd+z", name: "Redo"),
-        Known(combo: "cmd+a", name: "Select All"),
-        Known(combo: "cmd+s", name: "Save"),
-        Known(combo: "cmd+p", name: "Print"),
-        Known(combo: "cmd+n", name: "New"),
-        Known(combo: "cmd+o", name: "Open"),
-        Known(combo: "cmd+f", name: "Find"),
-        Known(combo: "cmd+t", name: "New Tab"),
-        Known(combo: "shift+cmd+3", name: "Screenshot"),
-        Known(combo: "shift+cmd+4", name: "Screenshot"),
-        Known(combo: "shift+cmd+5", name: "Screenshot"),
-        Known(combo: "shift+cmd+/", name: "Help"),
-        Known(combo: "control+up", name: "Mission Control"),
-        Known(combo: "control+down", name: "App Exposé"),
-        Known(combo: "control+left", name: "switching Spaces"),
-        Known(combo: "control+right", name: "switching Spaces"),
-        Known(combo: "control+space", name: "Select the previous input source (only with more than one keyboard input source)", blocking: false),
-        Known(combo: "control+option+space", name: "Select the next input source (only with more than one keyboard input source)", blocking: false),
+        Known(combo: "cmd+space", name: "聚焦搜索"),
+        Known(combo: "option+cmd+space", name: "访达搜索"),
+        Known(combo: "control+cmd+space", name: "表情与符号"),
+        Known(combo: "cmd+tab", name: "应用切换器"),
+        Known(combo: "shift+cmd+tab", name: "应用切换器"),
+        Known(combo: "cmd+`", name: "切换窗口"),
+        Known(combo: "cmd+q", name: "退出应用"),
+        Known(combo: "shift+cmd+q", name: "退出登录"),
+        Known(combo: "control+cmd+q", name: "锁定屏幕"),
+        Known(combo: "option+cmd+escape", name: "强制退出"),
+        Known(combo: "cmd+w", name: "关闭窗口"),
+        Known(combo: "cmd+h", name: "隐藏应用"),
+        Known(combo: "option+cmd+h", name: "隐藏其他应用"),
+        Known(combo: "cmd+m", name: "最小化窗口"),
+        Known(combo: "cmd+,", name: "打开应用设置"),
+        Known(combo: "control+cmd+f", name: "切换全屏"),
+        Known(combo: "cmd+c", name: "复制"),
+        Known(combo: "cmd+v", name: "粘贴"),
+        Known(combo: "cmd+x", name: "剪切"),
+        Known(combo: "cmd+z", name: "撤销"),
+        Known(combo: "shift+cmd+z", name: "重做"),
+        Known(combo: "cmd+a", name: "全选"),
+        Known(combo: "cmd+s", name: "保存"),
+        Known(combo: "cmd+p", name: "打印"),
+        Known(combo: "cmd+n", name: "新建"),
+        Known(combo: "cmd+o", name: "打开"),
+        Known(combo: "cmd+f", name: "查找"),
+        Known(combo: "cmd+t", name: "新建标签页"),
+        Known(combo: "shift+cmd+3", name: "截屏"),
+        Known(combo: "shift+cmd+4", name: "截屏"),
+        Known(combo: "shift+cmd+5", name: "截屏"),
+        Known(combo: "shift+cmd+/", name: "帮助"),
+        Known(combo: "control+up", name: "调度中心"),
+        Known(combo: "control+down", name: "应用窗口"),
+        Known(combo: "control+left", name: "切换桌面空间"),
+        Known(combo: "control+right", name: "切换桌面空间"),
+        Known(combo: "control+space", name: "切换到上一个输入法（需要配置多个键盘输入源）", blocking: false),
+        Known(combo: "control+option+space", name: "切换到下一个输入法（需要配置多个键盘输入源）", blocking: false),
     ]
 
     static let table: [Shortcut: Known] = {
@@ -272,17 +288,17 @@ public enum ShortcutRules {
     /// Nil when `s` is fine. `other` is the other Freefall shortcut (talk vs stop).
     public static func conflict(_ s: Shortcut, other: Shortcut? = nil) -> Conflict? {
         if s.keyCode == Shortcut.escapeKeyCode {
-            return Conflict(message: "Esc is kept for stopping: Esc twice always stops everything.", blocking: true)
+            return Conflict(message: "Esc 专用于停止操作：连续按两次始终会停止所有操作。", blocking: true)
         }
         if let other, other == s {
-            return Conflict(message: "Talk and stop need different shortcuts.", blocking: true)
+            return Conflict(message: "说话和停止操作必须使用不同的快捷键。", blocking: true)
         }
         let strong = s.modifiers.subtracting([.shift])
         if strong.isEmpty && !s.isFunctionKey {
-            return Conflict(message: "Add ⌃, ⌥ or ⌘ so normal typing never triggers it.", blocking: true)
+            return Conflict(message: "请添加 ⌃、⌥ 或 ⌘，避免普通打字时误触发。", blocking: true)
         }
         if let k = table[s] {
-            return Conflict(message: "\(s.display) is used by macOS for \(k.name).", blocking: k.blocking)
+            return Conflict(message: "\(s.display) 已被 macOS 用于“\(k.name)”。", blocking: k.blocking)
         }
         return nil
     }
@@ -295,7 +311,7 @@ public enum ShortcutRules {
     /// The same rules against every other Freefall shortcut (talk, stop, open).
     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
-            return Conflict(message: "\(s.display) is already a Freefall shortcut. Each one needs its own keys.", blocking: true)
+            return Conflict(message: "\(s.display) 已被 Freefall 的其他功能占用。每项功能都需要使用不同的快捷键。", blocking: true)
         }
         return conflict(s, other: nil)
     }

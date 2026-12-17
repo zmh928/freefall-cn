@@ -7,7 +7,7 @@ import Foundation
 public enum ModelChoice {
     /// Shown wherever the Demo model is selected.
     public static let demoNotice =
-        "This is the Demo model. It is a scripted demo: it shows a plan and where it would act, but it never clicks or types. Pick a real model to get work done."
+        "当前使用的是演示模型。它只会展示操作计划和预计操作位置，不会点击或输入。请选择可用模型来执行实际任务。"
 
     /// What the popover offers when the selected model cannot do real work.
     public struct Offer: Equatable, Sendable {
@@ -40,17 +40,17 @@ public enum ModelChoice {
                              keySaved: (String) -> Bool) -> Offer? {
         guard needsRealModel(provider: name, keySaved: keySaved) else { return nil }
         let p = BrainLaunch.provider(named: name)
-        let why = p.scripted ? demoNotice : "\(p.name) needs a key before it can work."
+        let why = p.scripted ? demoNotice : "\(p.name) 需要 API 密钥才能执行任务。"
         if chatgpt.usable {
-            return Offer(provider: ChatGPTPlan.providerName, title: "Use my ChatGPT plan",
-                         note: why + " You are signed in to ChatGPT in the Codex CLI, so Freefall can use that plan with no API key.")
+            return Offer(provider: ChatGPTPlan.providerName, title: "使用我的 ChatGPT 套餐",
+                         note: why + "你已在 Codex CLI 中登录 ChatGPT，因此 Freefall 可以使用该套餐，无需 API 密钥。")
         }
         if let ready = BrainLaunch.providers.first(where: { q in q.keyAccount.map(keySaved) ?? false }) {
-            return Offer(provider: ready.name, title: "Use \(ready.name)",
-                         note: why + " Your \(ready.name) key is already saved.")
+            return Offer(provider: ready.name, title: "使用 \(ready.name)",
+                         note: why + "已保存你的 \(ready.name) 密钥。")
         }
-        return Offer(provider: nil, title: "Pick a real model",
-                     note: why + (p.scripted ? "" : " Paste it in Settings > Models, or pick another model."))
+        return Offer(provider: nil, title: "选择可用模型",
+                     note: why + (p.scripted ? "" : "请前往“设置 > 模型”粘贴密钥，或选择其他模型。"))
     }
 
     /// Saving a key while the Demo model is selected selects that key's

@@ -165,6 +165,13 @@ class _Run:
         return SimpleNamespace(returncode=0 if self.has_key else 44, stdout="")
 
 
+@pytest.mark.parametrize("provider", ["ChatGPT plan", "ChatGPT 套餐"])
+def test_app_selection_accepts_old_and_localized_chatgpt_names(provider):
+    run = _Run(provider, False)
+    assert app_selection(run) == (provider, None)
+    assert len(run.calls) == 1  # the key-free ChatGPT plan never asks the Keychain
+
+
 def test_doctor_names_the_selected_model_and_its_key(monkeypatch):
     _clear_keys(monkeypatch)
     monkeypatch.setenv("FREEFALL_KEYCHAIN_SERVICE", "ai.freefall.test")

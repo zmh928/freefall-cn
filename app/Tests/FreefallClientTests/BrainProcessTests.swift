@@ -38,10 +38,11 @@ import Testing
     }
 
     /// `ensure` calls back on the main queue; wait for it from any thread.
-    func ensure(_ b: BrainProcess, url: String, spec: String, keys: @escaping () -> [String: String]) -> BrainProcess.Outcome {
+    func ensure(_ b: BrainProcess, url: String, spec: String, custom: CustomModel? = nil,
+                keys: @escaping () -> [String: String]) -> BrainProcess.Outcome {
         let lock = NSLock()
         var out: BrainProcess.Outcome?
-        b.ensure(brainURL: url, providerSpec: spec, keys: keys) { o in lock.withLock { out = o } }
+        b.ensure(brainURL: url, providerSpec: spec, custom: custom, keys: keys) { o in lock.withLock { out = o } }
         let deadline = Date().addingTimeInterval(30)
         while lock.withLock({ out }) == nil, Date() < deadline {
             if Thread.isMainThread { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) } else { Thread.sleep(forTimeInterval: 0.02) }
@@ -194,6 +195,35 @@ import Testing
         #expect(ensure(b, port: port, spec: "fake:demo", keys: { ["OPENROUTER_API_KEY": key] }) == .started)
         #expect(b.process?.processIdentifier != first, "a new key restarts the brain")
         b.stop()
+    }
+
+    @Test(.enabled(if: BrainProcessTests.hasVenv)) func customAddressAndFormatRestartEvenForTheSameKeyAndModel() throws {
+        let b = repoBrain("custom")
+        defer { b.stop() }
+        let url = "ws://127.0.0.1:\(freePort())/v1/session"
+        var profile = CustomModel(name: "test", baseURL: "https://one.example/v1", model: "vision")
+        func start(_ p: CustomModel) throws -> pid_t {
+            let result = ensure(b, url: url, spec: "custom:vision", custom: p, keys: { [p.account: Self.syntheticKey] })
+            try #require(result == .started)
+            return try #require(b.process?.processIdentifier)
+        }
+        let first = try start(profile)
+        #expect(try start(profile) == first)
+        #expect(b.logTail().contains("uses FREEFALL_CUSTOM_API_KEY, from Freefall.app (Keychain)"))
+        #expect(!b.logTail().contains(Self.syntheticKey))
+        #expect(!arguments(of: first).joined(separator: " ").contains(Self.syntheticKey))
+        profile.format = .messages
+        let second = try start(profile)
+        #expect(second != first)
+        profile.baseURL = "https://two.example/v1"
+        #expect(try start(profile) != second)
+        #expect(CustomModelProbe.message("http:401").contains("密钥"))
+        for (code, label) in [("auth", "密钥"), ("model", "模型 ID"), ("quota", "余额"), ("rate", "频率"),
+                              ("request", "格式"), ("image", "图片"), ("limit", "长度"), ("refusal", "拒绝"),
+                              ("temporary", "暂时"), ("unknown", "原因")] {
+            #expect(CustomModelProbe.message("relay:" + code).contains(label))
+        }
+        #expect(!CustomModelProbe.message(Self.syntheticKey).contains(Self.syntheticKey))
     }
 
     @Test(.enabled(if: BrainProcessTests.hasVenv)) func voiceSettingsReachTheBrainAndRestartIt() throws {

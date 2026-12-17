@@ -7,6 +7,7 @@ from dataclasses import asdict
 
 import httpx
 
+from ..config import _is_loopback
 from ._http import _safe_error_text
 from .base import Frame, Message, ProviderError, StreamTiming
 
@@ -37,6 +38,16 @@ class OpenAIResponses:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
 
+    def _http_error(self, status, host, body):
+        reason = _safe_error_text(body, limit=200)
+        return ProviderError(f"HTTP {status} from {host}" + (f": {reason}" if reason else ""))
+
+    def _event_error(self, event):
+        kind = event.get("type")
+        if kind in ("error", "response.failed", "response.incomplete", "response.refusal.done"):
+            return ProviderError(f"OpenAI Responses: {kind}" + _event_reason(event))
+        return None
+
     async def stream(self, messages: list[Message], *, images=(), tools=(), max_tokens=800):
         self.timing = StreamTiming()
         body = {
@@ -51,7 +62,7 @@ class OpenAIResponses:
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
             raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=60, trust_env=not _is_loopback(httpx.URL(self.base_url).host)) as client:
             async with client.stream(
                 "POST",
                 f"{self.base_url}/responses",
@@ -63,8 +74,7 @@ class OpenAIResponses:
                 if not response.is_success:
                     # The body says why (invalid_api_key, model_not_found,
                     # rate_limit_exceeded); keys are scrubbed from it.
-                    reason = _safe_error_text(await response.aread(), limit=200)
-                    raise ProviderError(f"HTTP {response.status_code} from {host}" + (f": {reason}" if reason else ""))
+                    raise self._http_error(response.status_code, host, await response.aread())
                 saw_event = False
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
@@ -79,6 +89,8 @@ class OpenAIResponses:
                         raise ProviderError(f"{host} sent a reply that is not valid JSON") from None
                     saw_event = True
                     kind = event.get("type") if isinstance(event, dict) else None
+                    if isinstance(event, dict) and (error := self._event_error(event)):
+                        raise error
                     if kind == "response.output_text.delta":
                         self.timing.mark_token()
                         yield event["delta"]
@@ -88,13 +100,6 @@ class OpenAIResponses:
                         self.timing.input_tokens = usage.get("input_tokens")
                         self.timing.output_tokens = usage.get("output_tokens")
                         return
-                    elif kind in (
-                        "error",
-                        "response.failed",
-                        "response.incomplete",
-                        "response.refusal.done",
-                    ):
-                        raise ProviderError(f"OpenAI Responses: {kind}" + _event_reason(event))
                 if not saw_event:
                     kind = response.headers.get("content-type", "").split(";")[0] or "no content type"
                     raise ProviderError(f"{host} sent no stream events (reply type {kind})")
