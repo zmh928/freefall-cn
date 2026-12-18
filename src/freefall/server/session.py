@@ -23,6 +23,7 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
+from ..brain.loop import REFUSED_STUCK
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
 from ..config import split_spec
@@ -219,6 +220,12 @@ def failure_message(result) -> str:
     elif result.status == "unverified" and "model" in reason.lower() and "timed out" in reason.lower():
         text = (
             "Partial actions may have run, but the model response timed out. Check the current screen before retrying."
+        )
+    elif result.status == "stuck" and (result.error or "").startswith(REFUSED_STUCK):
+        # No model text in it: the reason only counts turns (public #1226).
+        text = (
+            "Stopped: every planned line was refused for several turns, so nothing ran "
+            "(for example a system shortcut, which Background and Private mode never send)"
         )
     elif result.status == "stuck":
         # The repeat guard's reason quotes the repeated lines, which can hold

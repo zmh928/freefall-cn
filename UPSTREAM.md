@@ -4,7 +4,7 @@
 
 - 上游仓库：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
 - 上游默认分支：`main`
-- 当前本地来源提交：`8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`（2026-12-17）
+- 当前本地来源提交：`6557f210e3569c6496ae322391da630d515460d6`（2026-12-18）
 - 当前上游程序版本：`0.3.0`
 - 上游许可证：MIT，见本仓库保留的 [`LICENSE`](LICENSE)
 - 上游英文 README 原文副本：[`README.en.md`](README.en.md)
