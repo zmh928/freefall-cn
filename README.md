@@ -13,14 +13,14 @@
 
 <p align="center">
   <a href="https://github.com/walidboulanouar/freefall">上游项目</a> ·
-  <a href="https://github.com/zmh928/freefall-cn/releases">中文版发行包（首发尚未发布）</a> ·
+  <a href="https://github.com/zmh928/freefall-cn/releases">中文版发行包（v0.3.1）</a> ·
   <a href="docs/zh-CN/quick-start.md">中文快速上手</a> ·
   <a href="README.en.md">上游英文说明</a>
 </p>
 
 > **非官方中文社区版**：本仓库由社区维护，与上游作者及其组织无隶属或背书关系。我们在保留上游来源和 MIT 许可的基础上，提供中文说明、应用固定界面汉化，以及面向 API 中转用户的自定义模型配置。上游版本与同步记录见 [UPSTREAM.md](UPSTREAM.md)。
 >
-> **当前基线**：上游 `main` 提交 [`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)，中文版程序版本 `0.3.1`（基于上游 `0.3.0`）。首个中文版独立发行包正在构建；发布前会先生成草稿并检查，不会拿上游安装包冒充中文版。
+> **当前基线**：上游 `main` 提交 [`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)，中文版程序版本 `0.3.1`（基于上游 `0.3.0`）。首个中文版独立发行包 v0.3.1 已发布，包含 macOS、Windows 和 Linux 安装包；不会拿上游安装包冒充中文版。
 
 ---
 
@@ -58,11 +58,11 @@ Freefall 是一个开源桌面助手：你用语音或文字描述目标，它�
 
 ## 下载与发行包
 
-> **中文版首发包正在准备。** 构建完成并通过检查后，将从本仓库的 [Releases](https://github.com/zmh928/freefall-cn/releases) 提供独立下载；在此之前请勿将上游安装包误认为中文版。
+> **中文版 v0.3.1 已发布。** 可从本仓库 [Releases](https://github.com/zmh928/freefall-cn/releases/tag/v0.3.1) 下载独立安装包及 `SHA256SUMS` 校验文件。
 
 | 平台 | 发行格式 | 支持情况 |
 |---|---|---|
-| macOS 14+（Apple 芯片） | DMG | 优先提供；首次打开可能需要按说明通过 macOS 安全提示。 |
+| macOS 14+（Apple 芯片） | DMG | 已提供；当前为未公证的临时签名包，首次打开可能需要按说明通过 macOS 安全提示。 |
 | Windows x64 | MSI | 预览版；仍需更多真实设备测试。 |
 | Linux x86_64 | AppImage | 预览版；支持范围和依赖以对应版本说明为准。 |
 
@@ -74,7 +74,7 @@ macOS 包由 Apple 芯片 Mac 构建。未配置 Developer ID 和公证凭据时
 
 ## 五分钟上手
 
-1. 从本仓库的 [Releases](https://github.com/zmh928/freefall-cn/releases) 下载中文版安装包（首发发布后可下载）。
+1. 从本仓库 [Releases](https://github.com/zmh928/freefall-cn/releases/tag/v0.3.1) 下载适用于你系统的中文版安装包。
 2. 首次启动先体验 **Demo**：使用模拟步骤，不需要 API Key，也不读取真实屏幕。
 3. 在设置中选择模型服务并配置密钥。中转服务请使用其实际支持的请求格式和 HTTPS 地址。
 4. 先用 **Dry-run（预演）**检查模型准备执行的动作；确认无误后再切换到实际操作模式。
