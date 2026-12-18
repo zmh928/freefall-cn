@@ -2,126 +2,139 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/freefall-logo-light.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
+    <img src="assets/freefall-logo-light.png" alt="Freefall 标志" width="300">
   </picture>
 </p>
 
-<p align="center"><b>用语音告诉电脑要做什么，Freefall 会看屏幕并代你操作。</b></p>
+<p align="center">
+  <strong>把目标说出来，让 AI 看懂屏幕，并帮你操作电脑。</strong><br>
+  不只是回答问题：Freefall 会观察当前界面、规划步骤、执行动作，并尽可能核验结果。
+</p>
 
-> **非官方中文社区版。** 本仓库由社区整理，方便中文用户了解和使用 Freefall，不代表上游作者发布或背书。已将首页说明、快速上手指南及 macOS 应用中的固定界面文案翻译为中文；命令行工具、部分诊断细节、macOS 自带系统界面以及模型生成的回答仍可能显示英文。上游英文 README 的原文副本见 [README.en.md](README.en.md)，来源与同步方法见 [UPSTREAM.md](UPSTREAM.md)。
+<p align="center">
+  <a href="https://github.com/walidboulanouar/freefall">上游项目</a> ·
+  <a href="https://github.com/zmh928/freefall-cn/releases">中文版发行包（首发尚未发布）</a> ·
+  <a href="docs/zh-CN/quick-start.md">中文快速上手</a> ·
+  <a href="README.en.md">上游英文说明</a>
+</p>
+
+> **非官方中文社区版**：本仓库由社区维护，与上游作者及其组织无隶属或背书关系。我们在保留上游来源和 MIT 许可的基础上，提供中文说明、应用固定界面汉化，以及面向 API 中转用户的自定义模型配置。上游版本与同步记录见 [UPSTREAM.md](UPSTREAM.md)。
 >
-> 当前整理同步至上游 `main` 分支提交 [`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)（2026-12-18），程序版本仍为 `0.3.0`。本仓库目前尚未发布独立的中文安装包；下载链接指向上游发布页。
+> **当前基线**：上游 `main` 提交 [`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)，程序版本 `0.3.0`。首个中文版发行包尚未公开发布；后续将由本仓库的发布流程独立构建，不会拿上游安装包冒充中文版。
 
-## Freefall 是什么？
+---
 
-Freefall 是一个开源桌面助手。它可以读取屏幕画面和语音指令，让 AI 规划步骤，再通过鼠标、键盘和系统辅助功能操作电脑。它支持多种云端模型，也支持本地或自托管模型，并提供命令行和 MCP 接口，供其他 AI 编程助手调用。
+## 这是什么？
 
-常见用途包括：打开应用、搜索网页、填写表单、操作桌面软件，以及在屏幕上标出按钮并讲解操作步骤。实际效果取决于所选模型、应用界面和系统权限。
+Freefall 是一个开源桌面助手：你用语音或文字描述目标，它读取屏幕画面，由 AI 规划操作，再通过鼠标和键盘执行。它既可以独立使用，也能通过命令行和 MCP 接入 Codex、Claude Code、Cursor 等 AI 助手。
 
-## 最近同步的上游改进
+**一句话看懂工作流：**
 
-当前代码同步至上游 `main` 的 `6557f21`。这次更新包含：当一项任务连续三轮都被安全规则拦截、没有实际执行任何操作时，系统会提前停止；Rust 安全规则与 Python 规则的续行和类型判断保持一致。程序版本仍为 `0.3.0`，Windows 和 Linux 仍属预览版。
+**描述目标 → 观察屏幕 → 规划步骤 → 安全检查 → 执行并核验**
 
-## 下载与安装
+它适合打开应用、网页检索、填写表单、操作桌面软件，以及在屏幕上标注控件并讲解操作。执行效果取决于模型能力、应用界面和系统权限；涉及发送、删除、付款或输入凭据等敏感操作时，应先确认。
 
-**macOS：**上游面向搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac 提供 DMG 和安装脚本。安装包、校验和及最新说明请查看[上游 Releases](https://github.com/walidboulanouar/freefall/releases)。首次打开如果被 macOS 拦截，请先阅读上游的安全提示；当前上游说明其应用尚未使用 Apple Developer ID 签名。
+## 核心能力
 
-```bash
-curl -fsSL https://walidboulanouar.github.io/freefall/install.sh | sh
-```
+| 能力 | 说明 |
+|---|---|
+| **看见屏幕，也能动手** | 结合屏幕画面与语音/文字任务，在桌面应用中执行鼠标和键盘操作。 |
+| **从简单指令快速开始** | 能识别的滚动、切换标签页、缩放、输入等常见命令可走快速路径；复杂任务交给所选模型规划。 |
+| **模型不绑定一家** | 支持 OpenAI、Anthropic、Google Gemini、OpenRouter，以及本地或自托管模型；还可添加兼容常见协议的中转服务。 |
+| **先预演，再执行** | 提供 Dry-run、Background、Drive、Guide 多种模式；可以检查计划、保留人工控制，并在需要时停止。 |
+| **可单独使用，也能被调用** | 除 macOS 应用外，还提供命令行和 MCP 接口，便于接入 Codex、Claude Code、Cursor 等工具。 |
 
-这条命令会下载并运行上游安装脚本；上游说明脚本会在安装前校验 SHA-256。若你更愿意手动检查安装文件，可从 Releases 下载 DMG，并对照同一发布中的校验文件。
+**Live 实时语音模式仍属预览功能**，需要兼容的实时语音模型；启用前请查看当前模式的数据共享说明。
 
-**从源码构建 macOS App：**需要 macOS Command Line Tools、Python 3.11+ 或 `uv`，不需要完整 Xcode。在本仓库根目录运行：
+## 为什么看中文版？
+
+| 重点 | 你能得到什么 |
+|---|---|
+| **不止文档汉化** | README、快速上手指南和 macOS 应用中的固定界面文案提供中文；命令行、系统弹窗、第三方服务错误及模型生成内容仍可能是英文。 |
+| **中转配置更直接** | 可添加自己的模型服务地址与密钥，兼容 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种常见请求格式。 |
+| **模型列表可自动获取** | 服务端提供模型列表时可直接获取；未提供时仍可手动填入模型 ID。配置可以保存、切换和单独测试。 |
+| **方便跟进上游** | 保留上游仓库和提交记录，尽量把中文化及社区扩展与上游改动分开，降低后续同步成本。 |
+| **独立发行，而非借用上游包** | 中文版首发包将从本仓库当前源码构建；每次发行附校验和，发布前先生成草稿供维护者检查。 |
+
+## 下载与发行包
+
+> **中文版首发包尚未公开发布。** 首个独立 Release 发布后，可从本仓库的 [Releases](https://github.com/zmh928/freefall-cn/releases) 下载；在此之前请勿将上游安装包误认为中文版。
+
+| 平台 | 发行格式 | 支持情况 |
+|---|---|---|
+| macOS 14+（Apple 芯片） | DMG | 优先提供；首次打开可能需要按说明通过 macOS 安全提示。 |
+| Windows x64 | MSI | 预览版；仍需更多真实设备测试。 |
+| Linux x86_64 | AppImage | 预览版；支持范围和依赖以对应版本说明为准。 |
+
+本仓库保留上游的多平台发布工作流。打新版本标签后，它会分别构建 macOS DMG、Windows MSI 和 Linux AppImage，并生成 `SHA256SUMS`、SBOM 与构建来源证明；Release 先进入草稿，检查文件和说明后再公开。**中文发行包不会复用上游 Release 的二进制。**
+
+macOS 包由 Apple 芯片 Mac 构建。未配置 Developer ID 和公证凭据时，包会采用临时签名且不会公证；首次打开时 macOS 可能显示安全拦截提示。签名状态会在每次发行说明中明确标注，不会把未公证包装成已认证版本。
+
+## 五分钟上手
+
+1. 从本仓库的 [Releases](https://github.com/zmh928/freefall-cn/releases) 下载中文版安装包（首发发布后可下载）。
+2. 首次启动先体验 **Demo**：使用模拟步骤，不需要 API Key，也不读取真实屏幕。
+3. 在设置中选择模型服务并配置密钥。中转服务请使用其实际支持的请求格式和 HTTPS 地址。
+4. 先用 **Dry-run（预演）**检查模型准备执行的动作；确认无误后再切换到实际操作模式。
+5. 授予应用所需的屏幕录制、辅助功能或麦克风权限。每项权限都有对应用途，可在系统设置中随时撤销。
+
+从源码构建 macOS 应用（需要 Apple 芯片 Mac、macOS 14+、Command Line Tools 与 Python 3.11+）：
 
 ```bash
 make app
 open app/build/Freefall.app
 ```
 
-从 0.3.0 开始，`make app` 默认使用稳定的本机签名，以便同一台 Mac 重建后沿用已授予的权限。请保留源码目录和 `.venv`，本地构建的应用会从这里启动脑端服务。
+## 中转用户：添加自定义模型
 
-Windows（MSI）和 Linux（AppImage）目前属于预览版本，下载前请查看[上游发布说明](https://github.com/walidboulanouar/freefall/releases)。
+在 macOS 应用中打开 **设置 → 模型 → 添加自定义模型**，填写配置名称、API 基础地址、请求格式和 API Key。选择 **获取模型**尝试读取服务端模型列表；如果服务不提供列表接口，可手动输入模型 ID。保存后能在模型菜单中切换，并可单独测试连接。
 
-## 第一次启动
+- 支持 **OpenAI Chat Completions**、**OpenAI Responses**、**Anthropic Messages**。请按中转服务真正实现的协议选择，不要只看它宣传的模型品牌。
+- 每份配置的地址、协议、模型和密钥独立保存；密钥由 macOS 登录钥匙串保管。
+- 连接测试使用合成内容，不会上传当前屏幕截图，也不会执行模型返回的操作。
+- 自定义模型用于任务规划；语音识别仍需单独选择语音服务。远程中转地址应使用 HTTPS。
 
-1. 可先在设置向导中试用首次预演。它使用模拟画面，不读取真实屏幕、不需要模型密钥，也不会操作电脑。
-2. 选择服务商和模型；使用云端模型时，粘贴对应的 API Key。Mac App 会把密钥保存在当前用户的登录钥匙串中。
-3. 确认数据共享范围并授予所需权限后，先选 **Dry-run（预演）**：Freefall 会展示计划和目标位置，但不会点击或输入。
-4. 确认计划符合预期后，再选择实际操作模式。敏感操作仍可能要求你确认。
-
-没有 API Key 时，可以选 **Demo** 体验预演。它使用脚本化示例，不需要模型密钥，也不需要联网。
-
-macOS 可能会请求以下权限：
-
-| 权限 | 用途 |
-|---|---|
-| 屏幕录制 | 读取屏幕画面，以便模型判断当前界面 |
-| 辅助功能 | 定位界面元素、点击按钮、聚焦输入框和输入文字 |
-| 麦克风 | 使用按住说话功能 |
-| 语音识别 | 需要使用 Apple 本机语音识别作为备用方案时申请 |
-| 输入监控 | 只有系统不允许监听停止快捷键时才可能需要 |
+配置示例、常见地址写法和排错步骤见[中文快速上手：自定义模型与 API 中转](docs/zh-CN/quick-start.md#自定义模型与-api-中转)。
 
 ## 四种操作模式
 
-| 模式 | 行为 | 适合场景 |
+| 模式 | 行为 | 建议用途 |
 |---|---|---|
-| **Dry-run（预演）** | 规划并展示将要执行的操作，不发送鼠标或键盘输入 | 第一次试用、检查模型计划 |
-| **Background（后台）** | 在目标应用中操作，尽量不移动你的鼠标；这是 Mac App 的默认模式 | 希望继续使用其他应用 |
-| **Drive（接管）** | 使用真实鼠标和键盘操作；需要在设置中允许 | 需要依赖实际鼠标坐标的操作 |
-| **Guide（指导）** | 语音讲解，并在界面上指示或标注位置，不会点击或输入 | 学习新软件、寻找菜单和按钮 |
+| **Dry-run（预演）** | 展示规划结果，不发送鼠标或键盘动作 | 初次使用、检查模型计划 |
+| **Background（后台）** | 在目标应用中操作，尽量不抢占鼠标 | 希望同时使用电脑上的其他应用 |
+| **Drive（接管）** | 由 Freefall 使用实际鼠标和键盘 | 需要处理不易通过后台操作的界面 |
+| **Guide（讲解）** | 标注界面元素并解释下一步，由你决定是否执行 | 学习操作流程、保留人工控制 |
 
-**中文社区版快捷打开（macOS）**：用本仓库的应用和本机脑端，在默认后台模式下直接输入或按住快捷键说“打开网易云”，就会尝试显示网易云音乐的窗口，无需切到接管。想留在当前应用，改说“后台打开网易云”。[使用范围和常见问题](docs/zh-CN/quick-start.md#用中文打开应用)
+先预演、再执行；无论选择哪种模式，都要留意屏幕当前状态。按下停止快捷键或主动接管输入，可中断正在进行的操作。
 
-任何模式下，一秒内连续按两次 **Esc** 都可以停止任务。Drive 和预演过程中，如果你移动鼠标或输入文字，当前任务会停止或让出控制权。
+## 安全与隐私
 
-## 模型与中文语音
+Freefall 需要观察屏幕才能操作。使用云端模型时，屏幕画面、语音或当前应用中的文字可能发送给你选定的服务商；具体共享范围会受模式和设置影响。请只配置你信任的服务，并避免在任务中打开不应上传的内容。
 
-Freefall 支持 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek，以及 Ollama、LM Studio、vLLM 等本地或自托管服务；也可以通过已登录的 Codex CLI 使用 ChatGPT 方案。服务是否可用、费用和数据处理方式由你选择的服务商决定。
+- **Demo 不读取真实屏幕。** 真正执行前先使用 Dry-run 检查计划。
+- **Private（隐私）模式**可限制共享到选定应用；其他屏幕区域会遮黑。密码框内容不会被读取或发送。
+- **敏感动作需要确认。** 发送信息、删除内容、付款和输入凭据等操作可能要求你确认；建议保留确认机制。
+- **本地模型与本地语音识别**可减少相应数据外传，但语音转写出的任务文字仍会交给你选择的规划模型。
+- **MCP 是操作接口。** 它可以读取屏幕并控制电脑，只连接可信客户端；不要把服务端口或访问令牌暴露给不可信网络。
 
-**自定义模型与 API 中转（中文社区版扩展）**：适用于使用 API 中转或自托管模型的用户。使用本仓库构建 macOS 应用和脑端后，前往 **设置 → 模型 → 添加自定义模型**，为每个服务建立独立配置：
-
-- 支持 **OpenAI Chat Completions**、**OpenAI Responses** 和 **Anthropic Messages** 三种常用请求格式；按服务实际提供的接口格式选择，不要只按模型品牌判断。
-- 填写配置名称、基础地址和 API Key。可点 **获取模型** 搜索并选择模型；如果服务没有提供模型列表接口，也可以手动填写模型 ID。
-- 配置可保存并在 **服务商和模型** 菜单中切换。密钥保存在 macOS 登录钥匙串中；连接测试会发送合成图片和测试指令，不会截取当前屏幕或执行模型返回的操作。
-- 此配置只用于任务规划，不会配置语音服务；远程中转地址须使用 HTTPS。上游官方安装包不包含这项社区扩展。
-
-完整配置步骤、地址示例和排错说明见[中转配置和排错](docs/zh-CN/quick-start.md#自定义模型与-api-中转)。
-
-中文语音识别可通过 `zh` 语言代码提示。若短语音识别语言不稳定，可以在 `~/.config/freefall/config.toml` 的顶层设置：
-
-```toml
-stt_language = "zh"
-```
-
-云端语音识别会把音频发送给相应服务商。本地语音识别可把音频留在这台电脑上，但识别出的请求文字仍会发送给你选择的规划模型；如果希望屏幕和请求都留在本机，需要同时使用本地模型。
-
-## 隐私与安全
-
-Freefall 的工作需要读取屏幕，并可能把画面、语音和当前应用的界面文字发送给你选择的模型服务商。默认模式会采集当前显示器上的窗口；**Private（隐私）模式**只共享你选定应用的窗口，其他区域会遮黑。密码框内容不会被读取或发送。
-
-- 使用云端模型时，屏幕、语音或界面文字可能离开本机；可在设置中查看共享状态和目标服务商。
-- 在本机运行的本地模型可以让模型处理留在本机；选择本地语音识别也可以让语音音频不上传。
-- 上游说明不收集遥测；运行计时日志保存在本机。
-- 发送消息、删除、付款和输入凭据等操作默认会请求确认。设置中可以关闭确认，建议保留。
-- HTTP 版 MCP 默认只监听本机地址并要求 Bearer Token。不要把服务或令牌直接暴露给不可信网络。
-
-详细说明见[中文快速上手与隐私说明](docs/zh-CN/quick-start.md)和上游的[数据离开电脑说明](https://github.com/walidboulanouar/freefall/tree/main/docs/what-leaves-your-computer)。
+更完整的共享范围和权限说明见[中文快速上手指南](docs/zh-CN/quick-start.md)及上游[数据离开电脑说明](https://github.com/walidboulanouar/freefall/tree/main/docs/what-leaves-your-computer)。
 
 ## 命令行与 MCP
 
-源码安装后，`freefall` 命令可以检查环境、预演任务或连接其他 AI Agent。最安全的首次命令是离线 Demo：
+源码安装后，可用以下命令检查环境并体验离线演示：
 
 ```bash
 make demo
 make doctor
 ```
 
-Freefall 还提供 MCP 服务，可供 Codex、Claude Code 和 Cursor 等客户端观察屏幕、启动任务、查询状态或发送操作。MCP 会获得操作电脑的能力，配置前请阅读[上游 MCP 说明](README.en.md#use-it-from-other-agents-mcp)，并只连接可信客户端。
+Freefall 还提供 MCP 服务，可让 Codex、Claude Code、Cursor 等客户端观察屏幕、启动任务、查询状态或发送操作。接入前请先阅读上游 [MCP 文档](README.en.md#use-it-from-other-agents-mcp)，并只连接可信客户端。
 
-## 版本、来源与许可
+## 上游、版本与许可
 
-- 上游项目：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
-- 本地中文说明基于上游提交：`8fc22dd0255aebf05d1aa777dd2920ebdcdd472a`
-- 上游许可证：MIT；本仓库保留原始 [LICENSE](LICENSE)。
-- 中文 README 和指南为本仓库新增的整理内容；本仓库的来源、同步规则和翻译范围记录在 [UPSTREAM.md](UPSTREAM.md)。
+- **上游项目：**[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
+- **当前同步基线：**[`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)（上游程序版本 `0.3.0`）
+- **许可证：**保留上游 MIT [LICENSE](LICENSE)；中文版说明和社区扩展来源见 [UPSTREAM.md](UPSTREAM.md)。
+- **非官方声明：**Freefall 名称与标识用于指明项目来源，不表示本仓库由上游作者发布或背书。
+
+如发现翻译问题或中转兼容问题，可在本仓库提交 Issue；涉及上游原版的问题，请优先向[上游仓库](https://github.com/walidboulanouar/freefall)反馈。

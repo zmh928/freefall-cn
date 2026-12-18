@@ -55,10 +55,10 @@ app/scripts/test.sh --filter 'DirectAppOpen|NetEasePlayback|HistoryView|ChineseT
 
 ## 本地 Git 远程
 
-本中文社区仓库位于 [`jackgovo/freefall-cn`](https://github.com/jackgovo/freefall-cn)。维护者本地克隆使用 `origin` 指向中文社区仓库、`upstream` 指向上游官方仓库，并将 `main` 的推送目标设为 `origin`：
+中文版社区仓库位于可公开访问的账号 [`zmh928/freefall-cn`](https://github.com/zmh928/freefall-cn)。维护者本地克隆使用 `origin` 指向中文社区仓库、`upstream` 指向上游官方仓库，并将 `main` 的推送目标设为 `origin`：
 
 ```text
-origin   https://github.com/jackgovo/freefall-cn.git
+origin   https://github.com/zmh928/freefall-cn.git
 upstream https://github.com/walidboulanouar/freefall.git
 ```
 
