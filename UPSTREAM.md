@@ -4,9 +4,9 @@
 
 - 上游仓库：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
 - 上游默认分支：`main`
-- 当前本地来源提交：`6557f210e3569c6496ae322391da630d515460d6`（2026-12-18）
+- 当前本地来源提交：`ac5e2a1583e22b1880f7be0a0b0fdbf754558fe0`（2026-12-23）
 - 当前上游程序版本：`0.3.0`
-- 当前中文版程序版本：`0.3.1`（用于与上游版本和标签区分）
+- 中文版已发布版本：`v0.3.1`（上游基线 `6557f21`）。当前源码仍沿用 `0.3.1` 版本号，本次同步尚未发包。
 - 上游许可证：MIT，见本仓库保留的 [`LICENSE`](LICENSE)
 - 上游英文 README 原文副本：[`README.en.md`](README.en.md)
 
@@ -74,13 +74,16 @@ git remote add upstream https://github.com/walidboulanouar/freefall.git
 在中文仓库的 `main` 分支上确认工作区干净，先建立备份分支，再同步上游：
 
 ```bash
-git fetch upstream --tags
+git fetch --no-tags upstream
+git ls-remote --tags upstream
 git log --oneline --left-right HEAD...upstream/main
 git branch "backup/cn-before-$(git rev-parse --short HEAD)"
 git merge --no-commit --no-ff -X theirs upstream/main
 ```
 
-`-X theirs` 对冲突片段优先采用上游版本，不会整份覆盖未冲突的中文改动。自动合并后仍须检查剩余冲突以及能否正常构建。安全逻辑、权限、协议和启动流程以上游为准；在新版流程上恢复兼容的中文界面和社区扩展，并回归测试旧配置、模型选择和密钥传递。
+上游与中文版独立发版，可能使用同名标签。只查看上游标签，不覆盖本地中文版发行标签。
+
+`-X theirs` 对冲突片段优先采用上游版本，不会整份覆盖未冲突的中文改动。自动合并后仍须检查剩余冲突以及能否正常构建。安全逻辑、权限、协议和启动流程以上游为准；在新版流程上恢复兼容的中文界面和社区扩展，并回归测试旧配置、模型选择和密钥传递。特别检查 `ClientSession` 的快捷打开和普通执行路径互斥，普通指令和元素指令均传递上游的 `confirmed` 标志。
 
 如果上游修改了 `README.md`，合并时保留中文首页，并从新上游提交更新英文原文副本：
 

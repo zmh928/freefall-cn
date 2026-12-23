@@ -16,8 +16,8 @@ public struct SessionConfig {
     public var targetApp: String?
     /// `screen` (default): stream the whole display. `app`: Private mode.
     public var captureMode: CaptureMode = .defaultMode
-    /// Ask before sending, deleting, paying or entering credentials. Off: ask
-    /// only before quitting an app or closing a window or tab.
+    /// Controls ordinary prompts. The brain still requires confirmation for
+    /// credentials, signatures, payments, repeat sends and close/quit shortcuts.
     public var confirmations = true
     /// How long the confirmation pill waits before answering no. The brain's
     /// countdown is a backstop (it keeps the request open longer); Settings
@@ -1346,7 +1346,7 @@ public final class ClientSession {
             }
             if self.directAppOpenEnabled, let presentation = cmd.cn_app_open,
                DirectAppOpen.run(command, presentation, backend, cancelled: { self.generation != ticket }, finish: finish) { return }
-            finish(backend.execute(command, mapping: mapping))
+            finish(backend.execute(command, mapping: mapping, confirmed: cmd.confirmed == true))
         }
     }
 
@@ -1368,7 +1368,7 @@ public final class ClientSession {
             // Stopped while this waited on the queue: post nothing.
             guard let self, self.generation == ticket else { return }
             let out = backend.executeElement(command, node: entry.ref, expected: entry.snapshot, mapping: mapping,
-                                             axOnly: cmd.ax_only == true)
+                                             axOnly: cmd.ax_only == true, confirmed: cmd.confirmed == true)
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 if out.ok, case .draw(let d) = command, let area = out.area {

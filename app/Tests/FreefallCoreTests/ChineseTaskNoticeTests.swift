@@ -86,7 +86,23 @@ struct ChineseTaskNoticeTests {
         }
     }
 
+    @Test func scrollResultsDistinguishNoChangeFromMissingFrame() {
+        for (reason, detail) in [
+            ("scrolled, but nothing on screen moved. Point at what should scroll and say it again.", "画面没有变化"),
+            ("scroll sent, but no new screen frame came to check that anything moved.", "没有收到新画面"),
+        ] {
+            let notice = CompanionNotice.error(code: "instant", message: "“向下滚动”: " + reason)
+            #expect(notice.full.contains(detail))
+            #expect(CompanionNotice.historyNote(reason) == notice.full)
+        }
+    }
+
     @Test func knownReasonsArePlainChineseAndUnknownOnesArePreserved() {
+        let takeover = CompanionNotice.error(code: "stopped", message: "Task stopped: the user took over")
+        #expect(takeover.full == CompanionNotice.historyNote(CompanionNotice.userTakeoverInterruptionNote))
+        #expect(takeover.full.contains("接管"))
+        let declined = "Task stopped: not sent again: the user did not confirm a second send"
+        #expect(CompanionNotice.historyNote(declined).contains("没有确认再次发送"))
         let repeated = "Stopped: the same actions kept repeating without progress"
         let n = CompanionNotice.error(code: "stuck", message: repeated)
         #expect(n.full.contains("重复操作") && !n.full.contains("Stopped"))

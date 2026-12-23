@@ -69,7 +69,25 @@ extension CompanionNotice {
             return CompanionNotice(short: "已达到 \(count) 轮上限，任务未完成",
                                    full: "已达到 \(count) 轮上限，任务仍未完成，已停止。请先检查实际进度，避免重复操作。")
         }
+        // The overlay includes the task title; history stores just the reason.
+        var reason = message[...]
+        if message.hasPrefix("“"), let split = message.range(of: "”: ", options: .backwards) {
+            reason = message[split.upperBound...]
+        }
+        switch reason {
+        case "scrolled, but nothing on screen moved. Point at what should scroll and say it again.":
+            return CompanionNotice(short: "已发送滚动指令，画面没有变化", full: "已发送滚动指令，但画面没有变化。请把指针移到要滚动的区域再试。")
+        case "scroll sent, but no new screen frame came to check that anything moved.":
+            return CompanionNotice(short: "未能确认滚动结果", full: "已发送滚动指令，但没有收到新画面，无法确认滚动结果。请先检查屏幕。")
+        default: break
+        }
         switch message {
+        case "Stopped: the same text was typed in 2 turns in a row without finishing the task, so it was not typed a third time (the field may now hold it twice). Check the field.":
+            return CompanionNotice(short: "重复输入了相同内容，已停止", full: "连续两轮输入了相同内容，任务仍未完成。已阻止第三次输入，请检查输入框中是否有重复内容。")
+        case "Task stopped: the user took over", userTakeoverInterruptionNote:
+            return CompanionNotice(short: "你已接管电脑，任务已停止", full: "你已接管电脑，任务已停止；操作结果尚未核实。")
+        case "Task stopped: not sent again: the user did not confirm a second send":
+            return CompanionNotice(short: "未确认再次发送，已停止", full: "你没有确认再次发送，Freefall 已停止。请检查上一条消息是否已送达。")
         case "Stopped: the same actions kept repeating without progress":
             return CompanionNotice(short: "多次操作后没有进展，已停止",
                                    full: "重复操作后没有看到变化，Freefall 已停止。请检查目标窗口是否可见，或把任务拆成两步。")
@@ -119,9 +137,6 @@ extension CompanionNotice {
     }
 
     public static func historyNote(_ text: String) -> String {
-        if text == userTakeoverInterruptionNote {
-            return "你已接管电脑，任务已停止；操作结果尚未核实。"
-        }
         if text.hasPrefix("instant: cn.netease."), let token = text.dropFirst("instant: ".count).split(separator: " ").first,
            let action = NetEaseAction(rawValue: String(token)) {
             return action.summary(verified: text == "instant: \(action.rawValue) (ok)")

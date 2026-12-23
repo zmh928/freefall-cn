@@ -515,8 +515,8 @@ struct OnboardingView: View {
                           spoken: "随时连续按两次 Escape，即可停止所有操作。")
                 safetyRow(lead: Image(systemName: "hand.raised.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(OB.ink),
                           text: state.confirmRisky
-                            ? "发送、删除、购买、付款和输入密码前会先请求确认。"
-                            : "操作确认已关闭。请在设置 > 安全中开启。")
+                            ? "发送、删除、付款、签名或输入密码等操作前会先请求确认。"
+                            : "常规确认已关闭。识别到输入凭据、签名、付款或重复发送时仍会询问。")
             }
             VStack(spacing: 10) {
                 OBSwitch(title: "登录时打开 Freefall", detail: launchNote,

@@ -126,8 +126,8 @@ struct SettingsView: View {
         Section(header: FormHeader("安全")) {
             Toggle(isOn: $state.confirmRisky) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("发送、删除、付款或输入密码前先询问我")
-                    Text("关闭后，Freefall 只会在退出应用、关闭窗口或标签页之前询问。").font(T.callout).foregroundStyle(P.ink2)
+                    Text("发送、删除等操作前先询问我")
+                    Text("关闭后，识别到输入凭据、签名、付款或重复发送时仍会询问。退出应用、关闭窗口或标签页的快捷键也需要确认。").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
             Stepper(value: $state.countdown, in: 1...10) {

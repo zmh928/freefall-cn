@@ -56,7 +56,8 @@ public struct CompanionNotice: Equatable, Sendable {
         case "timeout":
             short = "耗时过长，已停止"
         case "stuck":
-            short = "操作没有进展，已停止"
+            // The brain's stuck_reason for the same text typed again (public #1313).
+            short = lower.contains("same text was typed") ? "重复输入了相同内容，已停止" : "操作没有进展，已停止"
         case "max_turns":
             short = "达到操作次数上限，尚未完成"
         case "unverified":

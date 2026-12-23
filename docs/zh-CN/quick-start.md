@@ -1,20 +1,18 @@
 # Freefall 中文快速上手
 
-本指南根据上游 `main` 分支提交 `8fc22dd0255aebf05d1aa777dd2920ebdcdd472a` 整理。上游持续更新，安装包、模型和设置名称可能变化；遇到差异时，请以[上游 README](../../README.en.md)和[最新发布说明](https://github.com/walidboulanouar/freefall/releases)为准。
+本指南对应已同步上游 [`ac5e2a1`](https://github.com/walidboulanouar/freefall/commit/ac5e2a1583e22b1880f7be0a0b0fdbf754558fe0) 的中文社区版源码。安装包功能以[中文版发布说明](https://github.com/zmh928/freefall-cn/releases)为准。
 
 ## 1. 安装
 
 ### macOS
 
-上游 DMG 支持搭载 Apple 芯片且运行 macOS 14 或更高版本的 Mac。请从[上游 Releases](https://github.com/walidboulanouar/freefall/releases)下载 DMG，或使用上游安装脚本：
+**使用中文界面和自定义模型**：在搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac 上，从[中文版 v0.3.1 发布页](https://github.com/zmh928/freefall-cn/releases/tag/v0.3.1) 下载 `Freefall-macOS.dmg` 和 `SHA256SUMS`。在下载目录运行以下命令，确认输出与 `SHA256SUMS` 中对应文件的校验值一致，再打开 DMG：
 
 ```bash
-curl -fsSL https://walidboulanouar.github.io/freefall/install.sh | sh
+shasum -a 256 Freefall-macOS.dmg
 ```
 
-该脚本来自上游项目网站。上游说明它会在安装前校验发布文件的 SHA-256，且不需要 `sudo`。如果首次打开 DMG 时系统提示无法验证开发者，请查看“系统设置 → 隐私与安全性”中的提示，并先确认下载来源和版本。
-
-**如果要使用中文版或自定义模型，请使用下面的源码构建方法。** 上游安装包和在线安装脚本不包含本仓库的社区扩展。
+中文版 v0.3.1 尚未包含本次同步的敏感操作确认、重复发送保护和本地语音下载修复。要体验这些更新，请从源码构建。[上游官方安装包](https://github.com/walidboulanouar/freefall/releases)和上游在线安装脚本不包含本仓库的社区扩展。
 
 ### 从源码构建
 
@@ -138,7 +136,7 @@ Freefall 运行时会向所选模型提供当前任务所需的屏幕画面和�
 
 ### macOS 拦截了首次启动
 
-在系统设置的“隐私与安全性”页面查看是否出现“仍要打开”选项。安装前先确认 DMG 来自上游发布页及其校验信息。上游应用当前尚未使用 Apple Developer ID 签名，此行为可能随上游发布方式变化。
+中文版 v0.3.1 使用临时签名，未经过 Apple 公证。请先核实下载来源并对照中文版同一版本的 `SHA256SUMS` 校验文件，再到“系统设置 → 隐私与安全性”查看是否有“仍要打开”选项。校验不一致时不要打开。
 
 ### Freefall 看不到屏幕
 

@@ -20,7 +20,7 @@
 
 > **非官方中文社区版**：本仓库由社区维护，与上游作者及其组织无隶属或背书关系。我们在保留上游来源和 MIT 许可的基础上，提供中文说明、应用固定界面汉化，以及面向 API 中转用户的自定义模型配置。上游版本与同步记录见 [UPSTREAM.md](UPSTREAM.md)。
 >
-> **当前基线**：上游 `main` 提交 [`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)，中文版程序版本 `0.3.1`（基于上游 `0.3.0`）。首个中文版独立发行包 v0.3.1 已发布，包含 macOS、Windows 和 Linux 安装包；不会拿上游安装包冒充中文版。
+> **源码与发行包**：当前源码已同步上游 [`ac5e2a1`](https://github.com/walidboulanouar/freefall/commit/ac5e2a1583e22b1880f7be0a0b0fdbf754558fe0)（2026-12-23）。已发布的中文版 **v0.3.1** 不包含本次同步的敏感操作确认、重复发送保护和本地语音下载修复。体验这些改动需[从源码构建](#五分钟上手)。
 
 ---
 
@@ -54,11 +54,13 @@ Freefall 是一个开源桌面助手：你用语音或文字描述目标，它�
 | **中转配置更直接** | 可添加自己的模型服务地址与密钥，兼容 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种常见请求格式。 |
 | **模型列表可自动获取** | 服务端提供模型列表时可直接获取；未提供时仍可手动填入模型 ID。配置可以保存、切换和单独测试。 |
 | **方便跟进上游** | 保留上游仓库和提交记录，尽量把中文化及社区扩展与上游改动分开，降低后续同步成本。 |
-| **独立发行，而非借用上游包** | 中文版首发包将从本仓库当前源码构建；每次发行附校验和，发布前先生成草稿供维护者检查。 |
+| **独立发行，而非借用上游包** | 中文版安装包从本仓库对应版本的源码构建，随包提供校验和。 |
 
 ## 下载与发行包
 
-> **中文版 v0.3.1 已发布。** 可从本仓库 [Releases](https://github.com/zmh928/freefall-cn/releases/tag/v0.3.1) 下载独立安装包及 `SHA256SUMS` 校验文件。
+> **中文版 v0.3.1 已发布。** 从本仓库 [Releases](https://github.com/zmh928/freefall-cn/releases/tag/v0.3.1) 下载独立安装包，安装前请用同一版本的 `SHA256SUMS` 核对文件。若需要官方原版，请从[上游发布页](https://github.com/walidboulanouar/freefall/releases)下载；两个项目的安装包和校验文件不能混用。
+>
+> 官方原版的其他下载渠道见[上游安装说明](README.en.md#install)。发现冒充官方的下载页面，请向[上游反馈](https://github.com/walidboulanouar/freefall/issues)。
 
 | 平台 | 发行格式 | 支持情况 |
 |---|---|---|
@@ -115,7 +117,7 @@ Freefall 需要观察屏幕才能操作。使用云端模型时，屏幕画面�
 
 - **Demo 不读取真实屏幕。** 真正执行前先使用 Dry-run 检查计划。
 - **Private（隐私）模式**可限制共享到选定应用；其他屏幕区域会遮黑。密码框内容不会被读取或发送。
-- **敏感动作需要确认。** 发送信息、删除内容、付款和输入凭据等操作可能要求你确认；建议保留确认机制。
+- **敏感动作需要确认。** 建议保留确认机制。当前源码中，即使关闭常规确认，识别到输入凭据、签名、付款或重复发送时仍会要求确认。已发布的 v0.3.1 不具备这次新增的保护。
 - **本地模型与本地语音识别**可减少相应数据外传，但语音转写出的任务文字仍会交给你选择的规划模型。
 - **MCP 是操作接口。** 它可以读取屏幕并控制电脑，只连接可信客户端；不要把服务端口或访问令牌暴露给不可信网络。
 
@@ -135,7 +137,7 @@ Freefall 还提供 MCP 服务，可让 Codex、Claude Code、Cursor 等客户端
 ## 上游、版本与许可
 
 - **上游项目：**[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)
-- **当前同步基线：**[`6557f210e3569c6496ae322391da630d515460d6`](https://github.com/walidboulanouar/freefall/commit/6557f210e3569c6496ae322391da630d515460d6)（上游程序版本 `0.3.0`）
+- **当前同步基线：**[`ac5e2a1`](https://github.com/walidboulanouar/freefall/commit/ac5e2a1583e22b1880f7be0a0b0fdbf754558fe0)（上游程序版本 `0.3.0`）
 - **许可证：**保留上游 MIT [LICENSE](LICENSE)；中文版说明和社区扩展来源见 [UPSTREAM.md](UPSTREAM.md)。
 - **非官方声明：**Freefall 名称与标识用于指明项目来源，不表示本仓库由上游作者发布或背书。
 
